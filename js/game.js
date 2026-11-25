@@ -1,665 +1,582 @@
-import CONFIG        from './config.js';
-import { AudioManager } from './audio.js';
-import { Player }       from './player.js';
+import CONFIG from './config.js';
+import { Player } from './player.js';
 import { EnemyManager } from './enemy.js';
+import { Level } from './level.js';
+import { AudioManager } from './audio.js';
 
-const STATE = {
-    LOADING:    'LOADING',
-    CHAR_SELECT:'CHAR_SELECT',
-    IDLE:       'IDLE',
-    PLAYING:    'PLAYING',
-    GAME_OVER:  'GAME_OVER',
+export const STATE = {
+    LOADING:     'LOADING',
+    CHAR_SELECT: 'CHAR_SELECT',
+    PLAYING:     'PLAYING',
+    GAME_OVER:   'GAME_OVER',
+    VICTORY:     'VICTORY',
 };
 
 export class Game {
     constructor() {
-        this.startScreen   = document.getElementById('startScreen');
-        this.gameOverEl    = document.getElementById('gameOver');
-        this.charSelectEl  = document.getElementById('charSelectScreen');
-        this.scoreEl       = document.getElementById('score');
-        this.highScoreEl   = document.getElementById('highScore');
-        this.finalScoreEl  = document.getElementById('finalScore');
-        this.speedTextEl   = document.getElementById('speedText');
-        this.restartBtn    = document.getElementById('restartBtn');
-        this.nightModeBtn  = document.getElementById('nightModeBtn');
-        this.musicBtn      = document.getElementById('musicBtn');
-        this.sfxBtn        = document.getElementById('sfxBtn');
-        this.loadingScreen = document.getElementById('loadingScreen');
-
         this.canvas = document.getElementById('gameCanvas');
         this.ctx    = this.canvas.getContext('2d');
+        this.ctx.imageSmoothingEnabled = false;
 
+        // DOM UI Elements
+        this.loadingScreen     = document.getElementById('loadingScreen');
+        this.charSelectScreen  = document.getElementById('charSelectScreen');
+        this.charCardsContainer= document.getElementById('charCardsContainer');
+        this.confirmCharBtn    = document.getElementById('confirmCharBtn');
+        this.startScreen       = document.getElementById('startScreen');
+        this.gameOverEl        = document.getElementById('gameOver');
+        this.scoreEl           = document.getElementById('score');
+        this.highScoreEl       = document.getElementById('highScore');
+        this.finalScoreEl      = document.getElementById('finalScore');
+        this.speedTextEl       = document.getElementById('speedText');
+        this.restartBtn        = document.getElementById('restartBtn');
+        this.nightModeBtn      = document.getElementById('nightModeBtn');
+        this.musicBtn          = document.getElementById('musicBtn');
+        this.sfxBtn            = document.getElementById('sfxBtn');
+
+        // Victory Modal Element (injected or retrieved)
+        this.victoryEl         = document.getElementById('victoryScreen');
+
+        // Systems
         this.audioMgr = new AudioManager();
         this.player   = new Player();
-        this.enemies  = new EnemyManager(CONFIG.GAME_WIDTH);
+        this.level    = new Level();
+        this.enemies  = new EnemyManager();
 
-        this.state          = STATE.LOADING;
-        this.score          = 0;
-        this.highScore      = parseInt(localStorage.getItem(CONFIG.SCORE.HIGH_SCORE_KEY)) || 0;
-        this.speed          = CONFIG.SPEED.INITIAL;
+        this.state     = STATE.LOADING;
+        this.cameraX   = 0;
+        this.score     = 0;
+        this.highScore = parseInt(localStorage.getItem(CONFIG.SCORE.HIGH_SCORE_KEY)) || 0;
+        this.isNight   = false;
+        this.rafId     = null;
+        this.startTime = 0;
+        this.clearTime = 0;
 
-        // Day/Night state — driven by score thresholds (100, 200, 300...)
-        this.isNight        = false;
-        this._lastDayNightThreshold = 0; // tracks score threshold (100, 200, 300...)
-        this._lastFruitThreshold    = 0; // tracks fruit threshold (50, 100, 150...)
+        // Input state
+        this.input = { left: false, right: false, jump: false };
 
-        this.rafId          = null;
-        this.bgX            = 0;
-        this._lastMilestone = 0;
-        this._particles     = [];
-
-        this._selectedCharIdx = 0;
-
-        // Image dictionary for all assets
-        this.imgs = {
-            bgDay:   new Image(),
-            bgNight: new Image(),
-            dino1:   new Image(),
-            dino2:   new Image(),
-            dino3:   new Image(),
-            dino4:   new Image(),
-            dino5:   new Image(),
-            tree1:   new Image(),
-            tree2:   new Image(),
-            tree3:   new Image(),
-            tree4:   new Image(),
-            tree5:   new Image(),
-            tree6:   new Image(),
-            tree7:   new Image(),
-            tree8:   new Image(),
-            fly1:    new Image(),
-            fly2:    new Image(),
-            fly3:    new Image(),
-            fruit1:  new Image(),
-            fruit2:  new Image(),
-            fruit3:  new Image(),
-            fruit4:  new Image(),
-            fruit5:  new Image(),
-            meteor:    new Image(),
+        // Assets Store
+        this.assets = {
+            chars:     {},
+            bgDay:     new Image(),
+            bgNight:   new Image(),
+            fruits:    {},
+            enemies:   {},
             explosion: new Image(),
         };
 
-        this._updateScoreDisplay();
+        this.selectedCharId = CONFIG.CHARACTERS[0].id;
+
         this._bindEvents();
-        this._loadAssets();
+        this._updateScoreDisplay();
+        this.loadAssets();
     }
 
-    _loadAssets() {
-        const total    = Object.keys(this.imgs).length;
-        let   loaded   = 0;
-        let   resolved = false;
+    loadAssets() {
+        let loaded = 0;
+        const toLoad = [];
 
-        const proceed = () => {
-            loaded++;
-            if (loaded >= total && !resolved) enterCharSelect();
-        };
+        // 1. Dinosaurs
+        CONFIG.CHARACTERS.forEach(c => {
+            const img = new Image();
+            img.src = c.imgSrc;
+            this.assets.chars[c.id] = img;
+            toLoad.push(img);
+        });
 
-        const enterCharSelect = () => {
-            if (resolved) return;
-            resolved = true;
-            if (this.state !== STATE.LOADING) return;
+        // 2. Backgrounds
+        this.assets.bgDay.src   = './assets/images/bg_day.png';
+        this.assets.bgNight.src = './assets/images/bg_night.png';
+        toLoad.push(this.assets.bgDay, this.assets.bgNight);
 
-            // Pass obstacle / fruit / meteor / explosion images to EnemyManager
-            this.enemies.setImages({
-                tree1:     this.imgs.tree1,
-                tree2:     this.imgs.tree2,
-                tree3:     this.imgs.tree3,
-                tree4:     this.imgs.tree4,
-                tree5:     this.imgs.tree5,
-                tree6:     this.imgs.tree6,
-                tree7:     this.imgs.tree7,
-                tree8:     this.imgs.tree8,
-                fly1:      this.imgs.fly1,
-                fly2:      this.imgs.fly2,
-                fly3:      this.imgs.fly3,
-                fruit1:    this.imgs.fruit1,
-                fruit2:    this.imgs.fruit2,
-                fruit3:    this.imgs.fruit3,
-                fruit4:    this.imgs.fruit4,
-                fruit5:    this.imgs.fruit5,
-                meteor:    this.imgs.meteor,
-                explosion: this.imgs.explosion,
-            });
-
-            this.state = STATE.CHAR_SELECT;
-            if (this.loadingScreen) this.loadingScreen.style.display = 'none';
-            if (this.charSelectEl)  this.charSelectEl.style.display  = 'flex';
-            this._renderCharSelectCards();
-            this._drawScene();
-        };
-
-        // Safety fallback timeout
-        setTimeout(enterCharSelect, 4000);
-
-        const A = CONFIG.ASSETS;
-        const srcs = {
-            bgDay:   A.BG_DAY_SRC,
-            bgNight: A.BG_NIGHT_SRC,
-            dino1:   A.DINO1_SRC,
-            dino2:   A.DINO2_SRC,
-            dino3:   A.DINO3_SRC,
-            dino4:   A.DINO4_SRC,
-            dino5:   A.DINO5_SRC,
-            tree1:   A.TREE1_SRC,
-            tree2:   A.TREE2_SRC,
-            tree3:   A.TREE3_SRC,
-            tree4:   A.TREE4_SRC,
-            tree5:   A.TREE5_SRC,
-            tree6:   A.TREE6_SRC,
-            tree7:   A.TREE7_SRC,
-            tree8:   A.TREE8_SRC,
-            fly1:    A.FLY1_SRC,
-            fly2:    A.FLY2_SRC,
-            fly3:    A.FLY3_SRC,
-            fruit1:  A.FRUIT1_SRC,
-            fruit2:  A.FRUIT2_SRC,
-            fruit3:  A.FRUIT3_SRC,
-            fruit4:  A.FRUIT4_SRC,
-            fruit5:  A.FRUIT5_SRC,
-            meteor:    A.METEOR_SRC,
-            explosion: A.EXPLOSION_SRC,
-        };
-
-        for (const [key, src] of Object.entries(srcs)) {
-            this.imgs[key].onload  = proceed;
-            this.imgs[key].onerror = () => { console.warn(`[Game] ${src} failed to load`); proceed(); };
-            this.imgs[key].src     = src;
+        // 3. Fruits (1..5)
+        for (let i = 1; i <= 5; i++) {
+            const img = new Image();
+            img.src = `./assets/images/fruit${i}.png`;
+            this.assets.fruits[i] = img;
+            toLoad.push(img);
         }
 
-        if (Object.values(this.imgs).every(i => i.complete)) enterCharSelect();
+        // 4. Enemies (trees 1..8, flying 1..3)
+        for (let i = 1; i <= 8; i++) {
+            const img = new Image();
+            img.src = `./assets/images/obstacle_tree${i}.png`;
+            this.assets.enemies[`tree${i}`] = img;
+            toLoad.push(img);
+        }
+        for (let i = 1; i <= 3; i++) {
+            const img = new Image();
+            img.src = `./assets/images/obstacle_flying${i}.png`;
+            this.assets.enemies[`flying${i}`] = img;
+            toLoad.push(img);
+        }
+
+        // 5. Explosion
+        this.assets.explosion.src = './assets/images/explosion.png';
+        toLoad.push(this.assets.explosion);
+
+        const total = toLoad.length;
+        const onAssetDone = () => {
+            loaded++;
+            if (loaded >= total) {
+                this._onAssetsLoaded();
+            }
+        };
+
+        toLoad.forEach(img => {
+            img.onload  = onAssetDone;
+            img.onerror = onAssetDone;
+        });
+
+        // Fallback safety timeout (800ms)
+        setTimeout(() => {
+            if (this.state === STATE.LOADING) {
+                this._onAssetsLoaded();
+            }
+        }, 800);
     }
 
-    _renderCharSelectCards() {
-        const container = document.getElementById('charCardsContainer');
-        if (!container) return;
-        container.innerHTML = '';
+    _onAssetsLoaded() {
+        if (this.state !== STATE.LOADING) return;
+        if (this.loadingScreen) this.loadingScreen.style.display = 'none';
+        this.state = STATE.CHAR_SELECT;
+        this._buildCharCards();
+        this._showCharSelect();
+    }
 
-        CONFIG.CHARACTERS.forEach((ch, idx) => {
+    _buildCharCards() {
+        if (!this.charCardsContainer) return;
+        this.charCardsContainer.innerHTML = '';
+
+        CONFIG.CHARACTERS.forEach(c => {
             const card = document.createElement('div');
-            card.className = 'char-card' + (idx === this._selectedCharIdx ? ' selected' : '');
-            card.dataset.idx = idx;
+            card.className = `char-card ${c.id === this.selectedCharId ? 'selected' : ''}`;
+            card.dataset.id = c.id;
 
-            const cvs = document.createElement('canvas');
-            cvs.width  = 75;
-            cvs.height = 40;
-            cvs.style.display = 'block';
-            cvs.style.margin  = '0 auto 2px';
-            this._drawCharPreview(cvs, ch);
+            const preview = document.createElement('canvas');
+            preview.width  = 64;
+            preview.height = 48;
+            preview.style.display = 'block';
+            preview.style.margin  = '0 auto';
 
-            const nameEl = document.createElement('div');
-            nameEl.className   = 'char-name';
-            nameEl.textContent = ch.name;
+            const pCtx = preview.getContext('2d');
+            pCtx.imageSmoothingEnabled = false;
 
-            const descEl = document.createElement('div');
-            descEl.className   = 'char-desc';
-            descEl.textContent = ch.description;
+            const img = this.assets.chars[c.id];
+            const drawP = () => {
+                if (img && img.complete && img.naturalWidth > 0) {
+                    pCtx.drawImage(img, 0, 0, c.frameW, c.frameH, 6, 4, 52, 40);
+                } else {
+                    pCtx.fillStyle = c.color;
+                    pCtx.fillRect(12, 10, 40, 28);
+                }
+            };
+            if (img.complete) drawP();
+            else img.onload = drawP;
 
-            card.appendChild(cvs);
-            card.appendChild(nameEl);
-            card.appendChild(descEl);
+            const name = document.createElement('div');
+            name.className = 'char-name';
+            name.textContent = c.name;
+
+            const desc = document.createElement('div');
+            desc.className = 'char-desc';
+            desc.textContent = c.description;
+
+            card.appendChild(preview);
+            card.appendChild(name);
+            card.appendChild(desc);
 
             card.addEventListener('click', () => {
-                this._selectedCharIdx = idx;
-                document.querySelectorAll('.char-card').forEach(c => c.classList.remove('selected'));
+                this.audioMgr.onUserInteraction();
+                this.selectedCharId = c.id;
+                document.querySelectorAll('.char-card').forEach(el => el.classList.remove('selected'));
                 card.classList.add('selected');
             });
 
-            container.appendChild(card);
+            this.charCardsContainer.appendChild(card);
         });
     }
 
-    _drawCharPreview(cvs, charDef) {
-        const ctx = cvs.getContext('2d');
-        ctx.clearRect(0, 0, cvs.width, cvs.height);
-
-        const img = this.imgs[charDef.id];
-
-        if (img && img.complete && img.naturalWidth > 0) {
-            const sw    = charDef.frameW;
-            const sh    = charDef.frameH;
-            const scale = Math.min((cvs.width - 12) / sw, (cvs.height - 12) / sh);
-            const dw    = sw * scale;
-            const dh    = sh * scale;
-            const dx    = (cvs.width - dw) / 2;
-            const dy    = (cvs.height - dh) / 2;
-
-            ctx.drawImage(img, 0, 0, sw, sh, dx, dy, dw, dh);
-        } else {
-            ctx.fillStyle = charDef.color || '#2ecc71';
-            ctx.beginPath();
-            ctx.arc(cvs.width / 2, cvs.height / 2, 22, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
-
-    _confirmCharSelect() {
-        const charDef = CONFIG.CHARACTERS[this._selectedCharIdx];
-        this.player.charDef = charDef;
-
-        if (this.charSelectEl) this.charSelectEl.style.display = 'none';
-        if (this.startScreen)  this.startScreen.style.display  = 'flex';
-
-        this.state = STATE.IDLE;
-        this._drawIdle();
+    _showCharSelect() {
+        this.state = STATE.CHAR_SELECT;
+        if (this.charSelectScreen) this.charSelectScreen.style.display = 'flex';
+        if (this.startScreen)      this.startScreen.style.display      = 'none';
+        if (this.gameOverEl)       this.gameOverEl.style.display       = 'none';
+        if (this.victoryEl)        this.victoryEl.style.display        = 'none';
     }
 
     start() {
-        if (this.state === STATE.PLAYING || this.state === STATE.LOADING) return;
-        if (this.state === STATE.CHAR_SELECT) return;
-
         this.audioMgr.onUserInteraction();
-        this.audioMgr.setNightMode(false);
         this.audioMgr.startBgm();
 
-        this.state          = STATE.PLAYING;
-        this.score          = 0;
-        this.speed          = CONFIG.SPEED.INITIAL;
-        this._lastMilestone = 0;
-        this._particles     = [];
-        this._lastDayNightThreshold = 0;
-        this._lastFruitThreshold    = 0;
-        this.isNight        = false;
-
+        // Assign chosen character
+        const charDef = CONFIG.CHARACTERS.find(c => c.id === this.selectedCharId) || CONFIG.CHARACTERS[0];
+        this.player.setCharacter(charDef, this.assets.chars[charDef.id]);
         this.player.reset();
+
+        this.level.reset();
         this.enemies.reset();
-        this.enemies.setIsNight(false);
 
-        const gameEl = document.getElementById('game');
-        if (gameEl) gameEl.classList.remove('night');
+        this.score     = 0;
+        this.cameraX   = 0;
+        this.startTime = performance.now();
+        this.state     = STATE.PLAYING;
 
-        this.startScreen.style.display = 'none';
-        this.gameOverEl.style.display  = 'none';
+        if (this.charSelectScreen) this.charSelectScreen.style.display = 'none';
+        if (this.startScreen)      this.startScreen.style.display      = 'none';
+        if (this.gameOverEl)       this.gameOverEl.style.display       = 'none';
+        if (this.victoryEl)        this.victoryEl.style.display        = 'none';
 
+        if (this.rafId) cancelAnimationFrame(this.rafId);
         this._loop();
     }
 
-    _drawIdle() {
-        if (this.state !== STATE.IDLE) return;
-        this._drawScene();
-        requestAnimationFrame(() => this._drawIdle());
+    toggleNight() {
+        this.isNight = !this.isNight;
+        this.audioMgr.setNightMode(this.isNight);
+        const stage = document.getElementById('game');
+        if (stage) {
+            stage.classList.toggle('night', this.isNight);
+        }
     }
 
     _loop() {
         if (this.state !== STATE.PLAYING) return;
 
-        // Progressive speed ramp up
-        this.speed = Math.min(this.speed + CONFIG.SPEED.INCREMENT, CONFIG.SPEED.MAX);
+        this._update();
+        this._draw();
 
-        // Update score first in the frame
-        this.score += CONFIG.SCORE.INCREMENT_PER_FRAME;
-
-        // ── Day/Night switching by SCORE (every 100 points: 100, 200, 300...) ──
-        const dayNightInterval = CONFIG.DAY_NIGHT.SCORE_INTERVAL;
-        const currentDayNightThreshold = Math.floor(this.score / dayNightInterval) * dayNightInterval;
-        if (currentDayNightThreshold >= dayNightInterval && currentDayNightThreshold > this._lastDayNightThreshold) {
-            this._lastDayNightThreshold = currentDayNightThreshold;
-            this._toggleDayNight();
-        }
-
-        // ── Fruit spawning by SCORE (every 50 points: 50, 100, 150, 200...) ──
-        const fruitInterval = CONFIG.FRUIT.SCORE_INTERVAL;
-        const currentFruitThreshold = Math.floor(this.score / fruitInterval) * fruitInterval;
-        if (currentFruitThreshold >= fruitInterval && currentFruitThreshold > this._lastFruitThreshold) {
-            this._lastFruitThreshold = currentFruitThreshold;
-            this.enemies.spawnFruit(this.canvas.height);
-        }
-
-        this.player.update();
-        this.enemies.update(this.speed, this.canvas.height);
-
-        // Parallax background scrolling
-        const bgImg = this.isNight ? this.imgs.bgNight : this.imgs.bgDay;
-        if (bgImg.complete && bgImg.naturalWidth > 0) {
-            const scale = this.canvas.height / bgImg.naturalHeight;
-            const bgW   = bgImg.naturalWidth * scale;
-            this.bgX   -= this.speed * 0.5;
-            if (this.bgX <= -bgW) this.bgX = 0;
-        }
-
-        this._updateParticles();
-
-        // ── Fruit collision ──
-        const hitFruit = this.enemies.checkFruitCollision(this.player.getRect());
-        if (hitFruit) {
-            hitFruit.isDead = true;
-            this.player.stars++;
-            this.audioMgr.playFruit();
-            // Trigger explosion of a random obstacle (one-time, consumed now)
-            this.enemies.explodeRandom(this.audioMgr);
-        }
-
-        // ── Enemy / meteor collision ──
-        const collisionResult = this.enemies.checkCollision(this.player.getRect());
-        if (collisionResult.hit && this.player.invincibleFrames === 0) {
-            if (this.player.stars > 0) {
-                // Absorb the hit with a star (consumes exactly 1 star)
-                this.player.stars--;
-                // Brief invincibility window so consecutive/overlapping obstacles do not multi-drain stars
-                this.player.invincibleFrames = 40;
-                // Explode the specific obstacle that hit us
-                if (collisionResult.obstacle) collisionResult.obstacle.triggerExplosion();
-                if (collisionResult.meteor)   collisionResult.meteor.triggerExplosion();
-                this.audioMgr.playExplosion();
-            } else {
-                this._endGame();
-                return;
-            }
-        }
-
-        this._checkScoreMilestone();
-        this._updateScoreDisplay();
-
-        this._drawScene();
         this.rafId = requestAnimationFrame(() => this._loop());
     }
 
-    _toggleDayNight() {
-        this.isNight = !this.isNight;
-        this.enemies.setIsNight(this.isNight);
-        const gameEl = document.getElementById('game');
-        if (gameEl) gameEl.classList.toggle('night', this.isNight);
-        if (this.isNight) {
-            this.audioMgr.playMeteor();
+    _update() {
+        // ── 1. Update Player ──
+        this.player.update(this.input, this.level, this.audioMgr);
+
+        // ── 2. Smooth Camera Follow ──
+        const targetCamX = this.player.x - CONFIG.GAME_WIDTH * 0.35;
+        this.cameraX += (targetCamX - this.cameraX) * 0.12;
+        this.cameraX = Math.max(0, Math.min(this.cameraX, this.level.width - CONFIG.GAME_WIDTH));
+
+        // ── 3. Update Level & Particle Systems ──
+        this.level.update();
+
+        // ── 4. Update Enemies & Check Stomp/Damage ──
+        this.enemies.update();
+        this.enemies.checkCollisions(this.player, this.level, this.audioMgr);
+
+        // ── 5. Collect Coins ──
+        const pBox = this.player.getHitbox();
+        for (const coin of this.level.coins) {
+            if (!coin.collected) {
+                if (pBox.r > coin.x - 10 && pBox.l < coin.x + 10 && pBox.b > coin.y - 10 && pBox.t < coin.y + 10) {
+                    coin.collected = true;
+                    this.player.coins++;
+                    this.player.score += CONFIG.SCORE.COIN;
+                    this.audioMgr.playCoin();
+                    this.level.spawnSparkles(coin.x, coin.y, '#ffd700', 8);
+                }
+            }
         }
-        this.audioMgr.setNightMode(this.isNight);
+
+        // ── 6. Collect Hearts ──
+        for (const h of this.level.hearts) {
+            if (!h.collected) {
+                if (pBox.r > h.x - 12 && pBox.l < h.x + 12 && pBox.b > h.y - 12 && pBox.t < h.y + 12) {
+                    h.collected = true;
+                    this.player.heal(1);
+                    this.player.score += 150;
+                    this.audioMgr.playFruit();
+                    this.level.spawnSparkles(h.x, h.y, '#ff4081', 10);
+                }
+            }
+        }
+
+        // ── 7. Collect Special Fruits (Star Power) ──
+        for (const f of this.level.fruits) {
+            if (!f.collected) {
+                if (pBox.r > f.x - 14 && pBox.l < f.x + 14 && pBox.b > f.y - 14 && pBox.t < f.y + 14) {
+                    f.collected = true;
+                    this.player.activateStarPower(this.audioMgr);
+                    this.player.score += CONFIG.SCORE.FRUIT;
+                    this.level.spawnSparkles(f.x, f.y, '#00e5ff', 16);
+                }
+            }
+        }
+
+        // ── 8. Check Goal Flag / Victory ──
+        if (this.player.x >= this.level.goalX - 35) {
+            this._onVictory();
+            return;
+        }
+
+        // ── 9. Check Game Over (Health <= 0) ──
+        if (this.player.health <= 0) {
+            this._onGameOver();
+            return;
+        }
+
+        // Sync score
+        this.score = this.player.score;
+        this._updateScoreDisplay();
     }
 
-    _endGame() {
+    _draw() {
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+        // ── Parallax Background ──
+        const bgImg = this.isNight ? this.assets.bgNight : this.assets.bgDay;
+        if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+            const bgW = bgImg.width || 885;
+            const bgH = this.canvas.height;
+            // Parallax offset
+            const offset = (this.cameraX * 0.25) % bgW;
+            this.ctx.drawImage(bgImg, -offset, 0, bgW, bgH);
+            this.ctx.drawImage(bgImg, bgW - offset, 0, bgW, bgH);
+            if (bgW - offset < this.canvas.width) {
+                this.ctx.drawImage(bgImg, bgW * 2 - offset, 0, bgW, bgH);
+            }
+        } else {
+            this.ctx.fillStyle = this.isNight ? '#0b132b' : '#87ceeb';
+            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        }
+
+        // ── Draw Level Platforms, Props, Collectibles, Goal ──
+        this.level.draw(this.ctx, this.cameraX, this.assets.fruits, this.isNight);
+
+        // ── Draw Enemies ──
+        this.enemies.draw(this.ctx, this.cameraX, this.assets.enemies, this.assets.explosion);
+
+        // ── Draw Player ──
+        this.player.draw(this.ctx, this.cameraX);
+
+        // ── In-Game Canvas HUD (Hearts, Coins, Progress) ──
+        this._drawInGameHUD();
+    }
+
+    _drawInGameHUD() {
+        const ctx = this.ctx;
+        ctx.save();
+
+        // 1. Hearts
+        const heartsStr = '❤️'.repeat(Math.max(0, this.player.health)) + '🖤'.repeat(Math.max(0, 3 - this.player.health));
+        ctx.font = '16px monospace';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(heartsStr, 14, 24);
+
+        // 2. Coins Counter
+        ctx.fillStyle = '#ffd700';
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText(`🪙 x ${String(this.player.coins).padStart(2, '0')}`, 110, 24);
+
+        // 3. Star Power Timer Bar
+        if (this.player.starPowerTimer > 0) {
+            const barW = (this.player.starPowerTimer / CONFIG.PLAYER.STAR_TIME) * 90;
+            ctx.fillStyle = 'rgba(0,0,0,0.4)';
+            ctx.fillRect(195, 12, 94, 14);
+            ctx.fillStyle = '#00e5ff';
+            ctx.fillRect(197, 14, barW, 10);
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 9px monospace';
+            ctx.fillText('⭐ STAR POWER', 202, 22);
+        }
+
+        // 4. Progress Bar (top center-right)
+        const progW   = 160;
+        const progX   = this.canvas.width - progW - 130;
+        const progY   = 12;
+        const pct     = Math.min(1.0, Math.max(0, this.player.x / this.level.goalX));
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.roundRect(progX, progY, progW, 14, 7);
+        ctx.fill();
+
+        ctx.fillStyle = '#4fc3f7';
+        ctx.beginPath();
+        ctx.roundRect(progX + 2, progY + 2, Math.max(4, (progW - 4) * pct), 10, 5);
+        ctx.fill();
+
+        // Flag icon at end
+        ctx.fillStyle = '#f44336';
+        ctx.font = '12px monospace';
+        ctx.fillText('🚩', progX + progW - 8, progY + 12);
+
+        // Mini runner dino
+        ctx.fillStyle = '#ffd700';
+        ctx.fillText('🦕', progX + (progW - 14) * pct - 4, progY + 12);
+
+        ctx.restore();
+    }
+
+    _onGameOver() {
         this.state = STATE.GAME_OVER;
         cancelAnimationFrame(this.rafId);
+        this.audioMgr.playGameOver();
 
-        this.player.die();
-        this.audioMgr.playDie();
-        this.audioMgr.stopBgm();
+        this._updateHighScore();
+        if (this.finalScoreEl) {
+            this.finalScoreEl.textContent = String(Math.floor(this.score)).padStart(5, '0');
+        }
+        if (this.gameOverEl) {
+            this.gameOverEl.style.display = 'flex';
+        }
+    }
 
-        this._drawScene();
+    _onVictory() {
+        this.state = STATE.VICTORY;
+        cancelAnimationFrame(this.rafId);
+        this.audioMgr.playVictory();
 
+        this.clearTime = ((performance.now() - this.startTime) / 1000).toFixed(1);
+        this.score += CONFIG.SCORE.CLEAR_BONUS;
+        this.player.score = this.score;
+        this._updateHighScore();
+        this._updateScoreDisplay();
+
+        this._showVictoryScreen();
+    }
+
+    _showVictoryScreen() {
+        let vScreen = document.getElementById('victoryScreen');
+        if (!vScreen) {
+            vScreen = document.createElement('section');
+            vScreen.id = 'victoryScreen';
+            vScreen.style.cssText = `
+                position: absolute; inset: 0;
+                background: rgba(10, 25, 47, 0.92);
+                backdrop-filter: blur(5px);
+                display: flex; flex-direction: column;
+                align-items: center; justify-content: center;
+                gap: 12px; z-index: 180;
+                color: #fff; font-family: 'Microsoft JhengHei', sans-serif;
+            `;
+            const mainStage = document.getElementById('game');
+            if (mainStage) mainStage.appendChild(vScreen);
+            this.victoryEl = vScreen;
+        }
+
+        vScreen.innerHTML = `
+            <div style="font-size: 42px; animation: bounce 1s infinite;">🏆</div>
+            <h2 style="font-size: 26px; color: #ffd700; text-shadow: 0 0 15px rgba(255,215,0,0.6); margin: 0;">
+                LEVEL CLEAR! 恭喜通關！
+            </h2>
+            <p style="font-size: 13px; color: #b0bec5; margin: 0;">
+                勇闖 2D 冒險森林，成功抵達勝利旗桿！
+            </p>
+            <div style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 10px 24px; font-family: monospace; font-size: 14px; display: flex; gap: 20px;">
+                <div>⏱️ 耗時: <span style="color:#4fc3f7;">${this.clearTime}s</span></div>
+                <div>🪙 金幣: <span style="color:#ffd700;">${this.player.coins}</span></div>
+                <div>⭐ 總分: <span style="color:#69f0ae;">${this.score}</span></div>
+            </div>
+            <button id="vicRestartBtn" style="
+                background: linear-gradient(135deg, #ffd700, #ff8f00);
+                color: #212121; border: none; padding: 8px 30px;
+                font-size: 14px; font-weight: bold; border-radius: 20px;
+                cursor: pointer; box-shadow: 0 4px 15px rgba(255,215,0,0.4);
+                transition: transform 0.15s; margin-top: 6px;
+            ">
+                🔄 再次挑戰 / 重選角色
+            </button>
+        `;
+        vScreen.style.display = 'flex';
+
+        document.getElementById('vicRestartBtn').addEventListener('click', () => {
+            this._showCharSelect();
+        });
+    }
+
+    _updateHighScore() {
         if (this.score > this.highScore) {
             this.highScore = Math.floor(this.score);
             localStorage.setItem(CONFIG.SCORE.HIGH_SCORE_KEY, this.highScore);
         }
-
-        this.finalScoreEl.textContent = String(Math.floor(this.score)).padStart(5, '0');
         this._updateScoreDisplay();
-        this.gameOverEl.style.display = 'flex';
-    }
-
-    _drawScene() {
-        const ctx = this.ctx;
-        const cW  = this.canvas.width;
-        const cH  = this.canvas.height;
-
-        ctx.clearRect(0, 0, cW, cH);
-
-        // ── Background ──
-        const bgImg = this.isNight ? this.imgs.bgNight : this.imgs.bgDay;
-        if (bgImg.complete && bgImg.naturalWidth > 0) {
-            const bgNatW = bgImg.naturalWidth;
-            const bgNatH = bgImg.naturalHeight;
-            const scale  = cH / bgNatH;
-            const bgW    = bgNatW * scale;
-
-            ctx.drawImage(bgImg, this.bgX,       0, bgW, cH);
-            ctx.drawImage(bgImg, this.bgX + bgW, 0, bgW, cH);
-            if (this.bgX + bgW * 2 < cW)
-                ctx.drawImage(bgImg, this.bgX + bgW * 2, 0, bgW, cH);
-        } else {
-            // Fallback gradient
-            const grad = ctx.createLinearGradient(0, 0, 0, cH);
-            if (this.isNight) {
-                grad.addColorStop(0, '#0a0a2e'); grad.addColorStop(1, '#1a3a0a');
-            } else {
-                grad.addColorStop(0, '#87CEEB'); grad.addColorStop(0.6, '#b0e0f5');
-                grad.addColorStop(0.6, '#c8f0a0'); grad.addColorStop(1, '#90EE90');
-            }
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, cW, cH);
-        }
-
-        // ── Ground line ──
-        const groundLineY = cH - CONFIG.GROUND_Y;
-        ctx.strokeStyle = this.isNight ? 'rgba(200,200,255,0.6)' : 'rgba(0,0,0,0.5)';
-        ctx.lineWidth   = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, groundLineY);
-        ctx.lineTo(cW, groundLineY);
-        ctx.stroke();
-
-        // ── Ground strip ──
-        const groundGrad = ctx.createLinearGradient(0, groundLineY, 0, cH);
-        if (this.isNight) {
-            groundGrad.addColorStop(0, '#2d4a1e'); groundGrad.addColorStop(1, '#1a3a0a');
-        } else {
-            groundGrad.addColorStop(0, '#8B6914'); groundGrad.addColorStop(1, '#5a3e08');
-        }
-        ctx.fillStyle = groundGrad;
-        ctx.fillRect(0, groundLineY, cW, CONFIG.GROUND_Y);
-
-        this._drawParticles(ctx);
-
-        // Ground trees, airborne monsters, fruits, meteors
-        this.enemies.draw(ctx, cH);
-
-        // Player with running animation (draws stars above head)
-        this.player.draw(ctx, this.imgs, cH);
-
-        // Producer tag (top-left)
-        this._drawProducerTag(ctx, cW, cH);
-
-        // Star count HUD (if more than 0, show a clear indicator top-centre)
-        if (this.player.stars > 0 && this.state === STATE.PLAYING) {
-            this._drawStarHUD(ctx, cW);
-        }
-    }
-
-    _drawStarHUD(ctx, cW) {
-        ctx.save();
-        ctx.font = 'bold 13px "Microsoft JhengHei", Arial, sans-serif';
-        ctx.textBaseline = 'top';
-        const text = `⭐ × ${this.player.stars}`;
-        const tw = ctx.measureText(text).width;
-        const bx = cW / 2 - tw / 2 - 6;
-        const by = 6;
-        const bw = tw + 12;
-        const bh = 20;
-        const r  = 6;
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.beginPath();
-        ctx.moveTo(bx + r, by);
-        ctx.lineTo(bx + bw - r, by);
-        ctx.quadraticCurveTo(bx + bw, by,      bx + bw, by + r);
-        ctx.lineTo(bx + bw, by + bh - r);
-        ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - r, by + bh);
-        ctx.lineTo(bx + r, by + bh);
-        ctx.quadraticCurveTo(bx, by + bh,      bx, by + bh - r);
-        ctx.lineTo(bx, by + r);
-        ctx.quadraticCurveTo(bx, by,            bx + r, by);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#FFD700';
-        ctx.fillText(text, bx + 6, by + 3);
-        ctx.restore();
-    }
-
-    _drawProducerTag(ctx, cW, cH) {
-        const text     = '製作人：11311380/張智媛';
-        const fontSize = 10;
-        const padX = 6, padY = 4, margin = 6, radius = 4;
-
-        ctx.save();
-        ctx.font         = `bold ${fontSize}px "Microsoft JhengHei", "微軟正黑體", Arial, sans-serif`;
-        ctx.textBaseline = 'top';
-
-        const tw = ctx.measureText(text).width;
-        const bw = tw + padX * 2;
-        const bh = fontSize + padY * 2;
-        const bx = margin, by = margin;
-
-        ctx.fillStyle = 'rgba(0,0,0,0.40)';
-        ctx.beginPath();
-        ctx.moveTo(bx + radius, by);
-        ctx.lineTo(bx + bw - radius, by);
-        ctx.quadraticCurveTo(bx + bw, by,      bx + bw, by + radius);
-        ctx.lineTo(bx + bw, by + bh - radius);
-        ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - radius, by + bh);
-        ctx.lineTo(bx + radius, by + bh);
-        ctx.quadraticCurveTo(bx, by + bh,      bx, by + bh - radius);
-        ctx.lineTo(bx, by + radius);
-        ctx.quadraticCurveTo(bx, by,            bx + radius, by);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#FFD700';
-        ctx.fillText(text, bx + padX, by + padY);
-        ctx.restore();
-    }
-
-    _spawnRunParticles() {
-        if (!this.player.isOnGround || this.player.isDucking) return;
-        const rect = this.player.getRect();
-        const cH   = this.canvas.height;
-        for (let i = 0; i < 2; i++) {
-            this._particles.push({
-                x:    rect.left + Math.random() * (rect.right - rect.left),
-                y:    cH - CONFIG.GROUND_Y,
-                vx:   -(Math.random() * 2 + 1),
-                vy:   -(Math.random() * 2),
-                life: 1.0,
-                r:    Math.random() * 3 + 1,
-            });
-        }
-    }
-
-    _updateParticles() {
-        if (this.player.isOnGround && !this.player.isDead && Math.random() < 0.4)
-            this._spawnRunParticles();
-
-        this._particles = this._particles.filter(p => {
-            p.x += p.vx; p.y += p.vy; p.vy += 0.1; p.life -= 0.06;
-            return p.life > 0;
-        });
-    }
-
-    _drawParticles(ctx) {
-        for (const p of this._particles) {
-            ctx.save();
-            ctx.globalAlpha = p.life * 0.6;
-            ctx.fillStyle   = this.isNight ? '#aaa' : '#8B6914';
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-        }
-    }
-
-    _checkScoreMilestone() {
-        const m = Math.floor(this.score / 100) * 100;
-        if (m > 0 && m !== this._lastMilestone) {
-            this._lastMilestone = m;
-            this.audioMgr.playScore();
-        }
     }
 
     _updateScoreDisplay() {
-        this.scoreEl.textContent     = String(Math.floor(this.score)).padStart(5, '0');
-        this.highScoreEl.textContent = String(this.highScore).padStart(5, '0');
-        this.speedTextEl.textContent = ' ' + (this.speed / CONFIG.SPEED.INITIAL).toFixed(1) + 'x';
+        if (this.scoreEl)     this.scoreEl.textContent     = String(Math.floor(this.score)).padStart(5, '0');
+        if (this.highScoreEl) this.highScoreEl.textContent = String(this.highScore).padStart(5, '0');
+        if (this.speedTextEl) {
+            const pct = Math.min(100, Math.floor((this.player.x / this.level.goalX) * 100));
+            this.speedTextEl.textContent = ` 關卡進度: ${pct}%`;
+        }
     }
 
     _bindEvents() {
-        document.addEventListener('keydown', e => this._onKeyDown(e));
-        document.addEventListener('keyup',   e => this._onKeyUp(e));
-
-        this.restartBtn?.addEventListener('click', () => {
+        window.addEventListener('keydown', e => {
             this.audioMgr.onUserInteraction();
-            this._goToCharSelect();
+
+            if (e.code === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                this.input.left = true;
+            }
+            if (e.code === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                this.input.right = true;
+            }
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+                e.preventDefault();
+                if (this.state === STATE.CHAR_SELECT) {
+                    this.start();
+                    return;
+                }
+                if (this.state === STATE.GAME_OVER || this.state === STATE.VICTORY) {
+                    this._showCharSelect();
+                    return;
+                }
+                if (this.state === STATE.PLAYING) {
+                    this.player.requestJump();
+                }
+            }
         });
 
-        this.nightModeBtn?.addEventListener('click', () => {
-            this.audioMgr.onUserInteraction();
-            this._toggleDayNight();
+        window.addEventListener('keyup', e => {
+            if (e.code === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                this.input.left = false;
+            }
+            if (e.code === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                this.input.right = false;
+            }
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+                if (this.state === STATE.PLAYING) {
+                    this.player.cutJump();
+                }
+            }
         });
 
-        this.musicBtn?.addEventListener('click', () => {
-            this.audioMgr.onUserInteraction();
-            const muted = this.audioMgr.toggleMusicMute();
-            this.musicBtn.textContent = muted ? '🎵 音樂: 關' : '🎵 音樂: 開';
-            this.musicBtn.classList.toggle('muted', muted);
-            if (!muted && this.state === STATE.PLAYING) this.audioMgr.startBgm();
-        });
-
-        this.sfxBtn?.addEventListener('click', () => {
-            this.audioMgr.onUserInteraction();
-            const muted = this.audioMgr.toggleSfxMute();
-            this.sfxBtn.textContent = muted ? '🔊 音效: 關' : '🔊 音效: 開';
-            this.sfxBtn.classList.toggle('muted', muted);
-        });
-
-        document.getElementById('confirmCharBtn')?.addEventListener('click', () => {
-            this.audioMgr.onUserInteraction();
-            this._confirmCharSelect();
-        });
-
-        document.addEventListener('touchstart', e => {
-            if (e.target.tagName === 'BUTTON' || e.target.closest('.char-card') || e.target.closest('#charSelectScreen')) return;
-            e.preventDefault();
-            this.audioMgr.onUserInteraction();
-            if (this.state === STATE.IDLE || this.state === STATE.GAME_OVER) {
+        if (this.confirmCharBtn) {
+            this.confirmCharBtn.addEventListener('click', () => {
                 this.start();
-            } else if (this.state === STATE.PLAYING) {
-                this.player.jump(this.audioMgr);
-            }
-        }, { passive: false });
-    }
-
-    _goToCharSelect() {
-        this.audioMgr.stopBgm();
-        this.audioMgr.setNightMode(false);
-        this.audioMgr.hasStartedBgm = false;
-        this.state = STATE.CHAR_SELECT;
-        this.gameOverEl.style.display  = 'none';
-        this.startScreen.style.display = 'none';
-        if (this.charSelectEl) this.charSelectEl.style.display = 'flex';
-        this._renderCharSelectCards();
-        this._drawScene();
-    }
-
-    _onKeyDown(e) {
-        const key = e.code;
-        this.audioMgr.onUserInteraction();
-
-        if (key === 'Enter' && this.state === STATE.CHAR_SELECT) {
-            this._confirmCharSelect();
-            return;
+            });
         }
 
-        if (this.state === STATE.CHAR_SELECT) {
-            if (key === 'ArrowLeft') {
-                this._selectedCharIdx = (this._selectedCharIdx - 1 + CONFIG.CHARACTERS.length) % CONFIG.CHARACTERS.length;
-                this._renderCharSelectCards();
-            }
-            if (key === 'ArrowRight') {
-                this._selectedCharIdx = (this._selectedCharIdx + 1) % CONFIG.CHARACTERS.length;
-                this._renderCharSelectCards();
-            }
-            return;
+        if (this.restartBtn) {
+            this.restartBtn.addEventListener('click', () => {
+                this._showCharSelect();
+            });
         }
 
-        if ((key === 'Space' || key === 'ArrowUp') && (this.state === STATE.IDLE || this.state === STATE.GAME_OVER)) {
-            if (this.state === STATE.GAME_OVER) { this._goToCharSelect(); return; }
-            this.start();
-            return;
+        if (this.nightModeBtn) {
+            this.nightModeBtn.addEventListener('click', () => {
+                this.toggleNight();
+            });
         }
 
-        if (this.state !== STATE.PLAYING) return;
+        if (this.musicBtn) {
+            this.musicBtn.addEventListener('click', () => {
+                this.audioMgr.onUserInteraction();
+                const on = this.audioMgr.toggleMusic();
+                this.musicBtn.textContent = on ? '🎵 音樂: 開' : '🔇 音樂: 關';
+                this.musicBtn.classList.toggle('muted', !on);
+            });
+        }
 
-        if (key === 'Space' || key === 'ArrowUp') { e.preventDefault(); this.player.jump(this.audioMgr); }
-        if (key === 'ArrowDown')  { e.preventDefault(); this.player.duck(); }
-        if (key === 'ArrowLeft')  this.player.facingRight = false;
-        if (key === 'ArrowRight') this.player.facingRight = true;
-    }
-
-    _onKeyUp(e) {
-        if (e.code === 'ArrowDown') this.player.standUp();
+        if (this.sfxBtn) {
+            this.sfxBtn.addEventListener('click', () => {
+                this.audioMgr.onUserInteraction();
+                const on = this.audioMgr.toggleSfx();
+                this.sfxBtn.textContent = on ? '🔊 音效: 開' : '🔈 音效: 關';
+                this.sfxBtn.classList.toggle('muted', !on);
+            });
+        }
     }
 }

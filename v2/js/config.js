@@ -1,43 +1,117 @@
-﻿const CONFIG = {
+const CONFIG = {
     GAME_WIDTH:  900,
-    GAME_HEIGHT: 300,
-    GROUND_Y:    20, // Ground offset
+    GAME_HEIGHT: 320,
+
+    PHYSICS: {
+        GRAVITY:       0.70,
+        MAX_FALL:      14.0,
+        MOVE_SPEED:    4.6,
+        ACCEL:         0.55,
+        FRICTION:      0.78,
+        JUMP_FORCE:   -13.2,
+        STOMP_BOUNCE: -10.0,
+        COYOTE_FRAMES: 6,
+        JUMP_BUFFER:   6,
+    },
 
     PLAYER: {
-        START_LEFT:    80,
-        WIDTH:         50,
-        HEIGHT:        60,
-        DUCK_WIDTH:    70,
-        DUCK_HEIGHT:   35,
-        JUMP_FORCE:   -18,
-        GRAVITY:        1.0,
-        MAX_FALL:      20,
+        WIDTH:         48,
+        HEIGHT:        48,
+        HITBOX_INSET_X: 10,
+        HITBOX_INSET_Y: 6,
+        MAX_HEALTH:    3,
+        INVINCIBLE_TIME: 90, // frames (~1.5s)
+        STAR_TIME:     480,  // frames (~8s)
+    },
+
+    LEVEL: {
+        WIDTH:         3600,
+        HEIGHT:        320,
+        GROUND_Y:      265, // Floor top surface Y
+        GOAL_X:        3420,
+    },
+
+    // 5 Playable Dinosaur Characters
+    CHARACTERS: [
+        {
+            id: 'dino1',
+            name: '金橙疾速龍',
+            description: '敏捷獵手・流暢跑動 🔥',
+            imgSrc: './assets/images/dinosaur1.png',
+            frameW: 94,
+            frameH: 49,
+            numFrames: 6,
+            color: '#e67e22',
+            renderScale: 1.0,
+            offsetY: 0,
+        },
+        {
+            id: 'dino2',
+            name: '青翠迅猛龍',
+            description: '叢林霸主・輕靈步伐 🌿',
+            imgSrc: './assets/images/dinosaur2.png',
+            frameW: 50,
+            frameH: 42,
+            numFrames: 6,
+            color: '#27ae60',
+            renderScale: 1.15,
+            offsetY: 0,
+        },
+        {
+            id: 'dino3',
+            name: '翡翠厚頭龍',
+            description: '重裝衝鋒・剛猛踩踏 🛡️',
+            imgSrc: './assets/images/dinosaur3.png',
+            frameW: 70,
+            frameH: 60,
+            numFrames: 6,
+            color: '#2ecc71',
+            renderScale: 0.95,
+            offsetY: 0,
+        },
+        {
+            id: 'dino4',
+            name: '琥珀迅猛龍',
+            description: '狂暴獵捕・矯健姿態 ⚡',
+            imgSrc: './assets/images/dinosaur4.png',
+            frameW: 85,
+            frameH: 55,
+            numFrames: 4,
+            color: '#d35400',
+            renderScale: 0.95,
+            offsetY: 0,
+        },
+        {
+            id: 'dino5',
+            name: '銀羽似鳥龍',
+            description: '靈巧飛馳・輕盈騰躍 💨',
+            imgSrc: './assets/images/dinosaur5.png',
+            frameW: 62,
+            frameH: 61,
+            numFrames: 4,
+            color: '#95a5a6',
+            renderScale: 0.95,
+            offsetY: 0,
+        },
+    ],
+
+    AUDIO: {
+        BGM_SRC:            './assets/audio/bgm.mp3',
+        BGM_NIGHT_SRC:      './assets/audio/bgm_night.mp3',
+        SFX_JUMP_SRC:       './assets/audio/sfx_jump.wav',
+        SFX_FRUIT_SRC:      './assets/audio/sfx_fruit.mp3',
+        SFX_EXPLOSION_SRC:  './assets/audio/sfx_explosion.wav',
+        SFX_METEOR_SRC:     './assets/audio/sfx_meteor.wav',
+        BGM_VOLUME:         0.4,
     },
 
     SCORE: {
-        INCREMENT_PER_FRAME: 0.1,
-        HIGH_SCORE_KEY: 'dinoHighScore',
-    },
-
-    SPEED: {
-        INITIAL:      4,
-        MAX:         14,
-        INCREMENT:    0.002,
-    },
-
-    OBSTACLE: {
-        MIN_INTERVAL: 60,
-        MAX_INTERVAL: 120,
-        TYPES: [
-            { cssClass: 'obstacle-cactus', width: 25, height: 45, flyingY: false, color: 'green' },
-            { cssClass: 'obstacle-cactus', width: 25, height: 60, flyingY: false, color: 'green' },
-            { cssClass: 'obstacle-double', width: 45, height: 45, flyingY: false, color: 'darkgreen' },
-            { cssClass: 'obstacle-flying', width: 40, height: 30, flyingY: true, flyingBottom: 60, color: 'red' },
-            { cssClass: 'obstacle-flying', width: 40, height: 30, flyingY: true, flyingBottom: 100, color: 'darkred' },
-        ],
-    },
-
-    NIGHT_SCORE_THRESHOLD: 500,
+        COIN:        100,
+        ENEMY_STOMP: 200,
+        FRUIT:       300,
+        CLEAR_BONUS: 2000,
+        HIGH_SCORE_KEY: 'dinoPlatformerHighScore',
+    }
 };
 
 export default CONFIG;

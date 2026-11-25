@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DINO RUN - 角色選擇版</title>
+    <title>DINO ADVENTURE - 2D 平台動作冒險</title>
     <link rel="stylesheet" href="./css/style.css">
     <style>
         /* ── Game container ─────────────────────────────────────── */
@@ -11,8 +11,9 @@
             position: relative;
             overflow: hidden;
             background: #87CEEB;
+            height: 320px;
         }
-        canvas { display: block; width: 100%; height: 100%; }
+        canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 
         /* ── Top-right audio buttons ─────────────────────────────── */
         #btnBar {
@@ -24,7 +25,7 @@
         #btnBar button {
             cursor: pointer;
             padding: 4px 10px;
-            background: rgba(0,0,0,0.5);
+            background: rgba(0,0,0,0.55);
             color: #fff;
             border: 1px solid rgba(255,255,255,0.3);
             border-radius: 6px;
@@ -33,8 +34,8 @@
             transition: background 0.2s;
             white-space: nowrap;
         }
-        #btnBar button:hover { background: rgba(0,0,0,0.7); }
-        #btnBar button.muted { background: rgba(180,0,0,0.55); }
+        #btnBar button:hover { background: rgba(0,0,0,0.75); }
+        #btnBar button.muted { background: rgba(180,0,0,0.65); }
 
         /* ── Loading screen ──────────────────────────────────────── */
         #loadingScreen {
@@ -69,7 +70,7 @@
             align-items: center;
             justify-content: space-between;
             z-index: 150;
-            padding: 8px 16px 10px;
+            padding: 10px 16px 12px;
             color: #fff;
             font-family: 'Microsoft JhengHei', '微軟正黑體', Arial, sans-serif;
             box-sizing: border-box;
@@ -80,7 +81,7 @@
             gap: 10px;
         }
         #charSelectScreen h2 {
-            font-size: 16px;
+            font-size: 17px;
             color: #4fc3f7;
             text-shadow: 0 0 10px rgba(79,195,247,0.7);
             margin: 0;
@@ -98,7 +99,7 @@
             justify-content: center;
             max-width: 860px;
             flex-wrap: nowrap;
-            margin-bottom: 4px;
+            margin-bottom: 2px;
         }
         .char-card {
             background: rgba(255,255,255,0.08);
@@ -135,32 +136,41 @@
             line-height: 1.2;
         }
 
-        /* ── Rules Banner (Fruit & Meteor) ────────────────────────── */
+        /* ── Rules Banner ────────────────────────────────────────── */
         #rulesBanner {
             display: flex;
-            gap: 12px;
+            gap: 10px;
             width: 100%;
             max-width: 820px;
             justify-content: center;
             box-sizing: border-box;
-            margin-top: 10px;
+            margin-top: 6px;
             margin-bottom: 2px;
         }
         .rule-item {
             flex: 1;
             display: flex;
             align-items: center;
-            gap: 8px;
-            padding: 4px 10px;
+            gap: 6px;
+            padding: 4px 8px;
             border-radius: 7px;
             font-size: 11px;
             line-height: 1.3;
             box-sizing: border-box;
         }
         .rule-icon {
-            font-size: 18px;
+            font-size: 16px;
             line-height: 1;
             flex-shrink: 0;
+        }
+        .rule-item.rule-jump {
+            background: rgba(76, 175, 80, 0.16);
+            border: 1px solid rgba(76, 175, 80, 0.45);
+            color: #c8e6c9;
+        }
+        .rule-item.rule-jump .rule-title {
+            color: #81c784;
+            font-weight: bold;
         }
         .rule-item.rule-fruit {
             background: rgba(231, 76, 60, 0.16);
@@ -171,13 +181,13 @@
             color: #ff8a80;
             font-weight: bold;
         }
-        .rule-item.rule-meteor {
-            background: rgba(255, 152, 0, 0.16);
-            border: 1px solid rgba(255, 152, 0, 0.45);
-            color: #ffe0b2;
+        .rule-item.rule-goal {
+            background: rgba(255, 193, 7, 0.16);
+            border: 1px solid rgba(255, 193, 7, 0.45);
+            color: #ffecb3;
         }
-        .rule-item.rule-meteor .rule-title {
-            color: #ffb74d;
+        .rule-item.rule-goal .rule-title {
+            color: #ffd54f;
             font-weight: bold;
         }
         .rule-hl {
@@ -186,12 +196,11 @@
             text-decoration: underline;
         }
 
-        /* ── Confirm Button (cleanly positioned, never overlaps cards) ── */
         #confirmCharBtn {
             background: linear-gradient(135deg, #4fc3f7, #0288d1);
             color: #fff;
             border: none;
-            padding: 5px 26px;
+            padding: 6px 28px;
             font-size: 13px;
             font-weight: bold;
             border-radius: 16px;
@@ -204,6 +213,39 @@
             transform: scale(1.05);
             box-shadow: 0 4px 14px rgba(79,195,247,0.55);
         }
+
+        /* ── Mobile Touch On-Screen Controls ─────────────────────── */
+        .touch-controls {
+            display: none;
+            position: absolute;
+            bottom: 10px;
+            inset-x: 10px;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 120;
+        }
+        @media (max-width: 900px), (hover: none) {
+            .touch-controls { display: flex; }
+        }
+        .touch-btn-group {
+            display: flex; gap: 8px; pointer-events: auto;
+        }
+        .touch-action-btn {
+            width: 48px; height: 48px;
+            background: rgba(0, 0, 0, 0.55);
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            border-radius: 50%;
+            color: #fff;
+            font-size: 18px;
+            font-weight: bold;
+            display: flex; align-items: center; justify-content: center;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        .touch-action-btn:active {
+            background: rgba(79, 195, 247, 0.6);
+            transform: scale(0.92);
+        }
     </style>
 </head>
 <body>
@@ -212,8 +254,8 @@
             <div class="logo">
                 <div class="logo-dino">🦕</div>
                 <div>
-                    <h1>DINO RUN</h1>
-                    <p>跑得越遠越好！</p>
+                    <h1>DINO ADVENTURE</h1>
+                    <p>2D 橫向平台跳躍動作冒險！</p>
                 </div>
             </div>
             <div class="score-board">
@@ -223,34 +265,40 @@
             </div>
         </header>
 
-        <main id="game" style="width: 900px; height: 300px;">
+        <main id="game" style="width: 900px; height: 320px;">
 
             <!-- Loading -->
             <div id="loadingScreen">
-                <span>載入資源中…</span>
+                <span>載入冒險關卡中…</span>
                 <div class="loading-bar-wrap"><div class="loading-bar-fill"></div></div>
             </div>
 
             <!-- Character Select -->
             <section id="charSelectScreen">
                 <div class="char-select-header">
-                    <h2>🦕 選擇你的角色</h2>
-                    <span class="hint">（← → 鍵切換 ／ Enter 或點擊按鈕確認）</span>
+                    <h2>🦕 選擇你的冒險主角</h2>
+                    <span class="hint">（點擊卡片選擇 ／ 點擊確認出發）</span>
                 </div>
 
                 <div id="charCardsContainer"></div>
 
                 <div id="rulesBanner">
+                    <div class="rule-item rule-jump">
+                        <span class="rule-icon">👟</span>
+                        <div class="rule-text">
+                            <span class="rule-title">踩踏擊敵</span>：自上方<span class="rule-hl">跳躍踩擊</span>可消滅敵人並反彈跳！
+                        </div>
+                    </div>
                     <div class="rule-item rule-fruit">
                         <span class="rule-icon">🍎</span>
                         <div class="rule-text">
-                            <span class="rule-title">水果機制（每 35 分生成）</span>：拾取可獲 <span class="rule-hl">⭐ 護盾</span>（抵擋 1 次傷害）並引爆最近障礙物！
+                            <span class="rule-title">特殊果實</span>：拾取獲得 <span class="rule-hl">⭐ 無敵星星</span>（加速 + 撞碎一切）！
                         </div>
                     </div>
-                    <div class="rule-item rule-meteor">
-                        <span class="rule-icon">☄️</span>
+                    <div class="rule-item rule-goal">
+                        <span class="rule-icon">🚩</span>
                         <div class="rule-text">
-                            <span class="rule-title">夜間隕石（每 100 分切換黑夜）</span>：由右上斜飛而下！請及時<span class="rule-hl">跳躍或趴下</span>閃避，護盾亦能保命！
+                            <span class="rule-title">冒險終點</span>：向右跨越坑洞與平台，到達<span class="rule-hl">黃金旗桿</span>過關！
                         </div>
                     </div>
                 </div>
@@ -265,13 +313,24 @@
             </div>
 
             <!-- Canvas -->
-            <canvas id="gameCanvas" width="900" height="300"></canvas>
+            <canvas id="gameCanvas" width="900" height="320"></canvas>
+
+            <!-- Touch Controls for mobile/tablet -->
+            <div class="touch-controls">
+                <div class="touch-btn-group">
+                    <button class="touch-action-btn" id="touchLeft">◀</button>
+                    <button class="touch-action-btn" id="touchRight">▶</button>
+                </div>
+                <div class="touch-btn-group">
+                    <button class="touch-action-btn" id="touchJump" style="width: 56px; height: 56px; background: rgba(79, 195, 247, 0.45); border-color: #4fc3f7;">⬆</button>
+                </div>
+            </div>
 
             <!-- Start screen -->
             <section id="startScreen" style="display:none;">
                 <div class="start-content">
-                    <h2>🦕 DINO RUN</h2>
-                    <p>準備好開始了嗎？</p>
+                    <h2>🦕 DINO ADVENTURE</h2>
+                    <p>準備好出發冒險了嗎？</p>
                     <div class="start-key">⬆ SPACE 開始遊戲</div>
                 </div>
             </section>
@@ -279,21 +338,46 @@
             <!-- Game Over -->
             <section id="gameOver" style="display:none;">
                 <h2>GAME OVER</h2>
-                <p>分數：<span id="finalScore">00000</span></p>
-                <button id="restartBtn">🔄 重新選擇角色</button>
-                <p style="margin-top:12px; font-size:14px;">⬆ SPACE 也可以返回選角</p>
+                <p>最終得分：<span id="finalScore">00000</span></p>
+                <button id="restartBtn">🔄 重新挑戰</button>
+                <p style="margin-top:12px; font-size:14px;">按 SPACE 也可以重新開始</p>
             </section>
 
         </main>
 
         <footer class="controls">
-            <div><span class="key">⬆</span><span class="key">SPACE</span> 跳躍</div>
-            <div><span class="key">⬇</span> 趴下</div>
-            <div>速度：<span id="speedText">1.0x</span></div>
+            <div><span class="key">A / D</span><span class="key">← →</span> 左右移動</div>
+            <div><span class="key">Space</span><span class="key">W</span><span class="key">↑</span> 跳躍</div>
+            <div><span id="speedText"> 關卡進度: 0%</span></div>
             <button class="mode-btn" id="nightModeBtn">☀ / 🌙 夜間模式</button>
         </footer>
     </div>
 
-    <script type="module" src="./js/main.js?v=15"></script>
+    <script type="module" src="./js/main.js?v=platformer_v1"></script>
+    <script>
+        // Touch events listener for on-screen touch buttons
+        window.addEventListener('DOMContentLoaded', () => {
+            const btnLeft = document.getElementById('touchLeft');
+            const btnRight = document.getElementById('touchRight');
+            const btnJump = document.getElementById('touchJump');
+
+            if (btnLeft && btnRight && btnJump) {
+                const triggerKey = (code, val) => {
+                    window.dispatchEvent(new KeyboardEvent(val ? 'keydown' : 'keyup', { code: code }));
+                };
+
+                btnLeft.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerKey('ArrowLeft', true); });
+                btnLeft.addEventListener('pointerup',   (e) => { e.preventDefault(); triggerKey('ArrowLeft', false); });
+                btnLeft.addEventListener('pointerleave',(e) => { e.preventDefault(); triggerKey('ArrowLeft', false); });
+
+                btnRight.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerKey('ArrowRight', true); });
+                btnRight.addEventListener('pointerup',   (e) => { e.preventDefault(); triggerKey('ArrowRight', false); });
+                btnRight.addEventListener('pointerleave',(e) => { e.preventDefault(); triggerKey('ArrowRight', false); });
+
+                btnJump.addEventListener('pointerdown', (e) => { e.preventDefault(); triggerKey('Space', true); });
+                btnJump.addEventListener('pointerup',   (e) => { e.preventDefault(); triggerKey('Space', false); });
+            }
+        });
+    </script>
 </body>
 </html>
