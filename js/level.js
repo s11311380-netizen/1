@@ -1,23 +1,43 @@
 import CONFIG from './config.js';
 
 export class Level {
-    constructor() {
+    constructor(levelNumber = 1) {
+        this.levelNumber = levelNumber;
         this.width   = CONFIG.LEVEL.WIDTH;
         this.height  = CONFIG.LEVEL.HEIGHT;
         this.groundY = CONFIG.LEVEL.GROUND_Y;
         this.goalX   = CONFIG.LEVEL.GOAL_X;
 
-        this.platforms = [];
-        this.coins     = [];
-        this.hearts    = [];
-        this.fruits    = [];
-        this.particles = [];
+        this.platforms   = [];
+        this.coins       = [];
+        this.hearts      = [];
+        this.fruits      = [];
+        this.chests      = [];
+        this.spikes      = [];
+        this.particles   = [];
         this.decorations = [];
 
-        this.init();
+        this.spikeSpawnTimer = 60;
+        this.didHurtPlayer   = false;
+
+        this.init(levelNumber);
     }
 
-    init() {
+    init(levelNumber = this.levelNumber) {
+        this.levelNumber = levelNumber;
+        this.spikes = [];
+        this.particles = [];
+        this.spikeSpawnTimer = 60;
+        this.didHurtPlayer = false;
+
+        if (levelNumber === 2) {
+            this._initLevel2();
+            return;
+        }
+        this._initLevel1();
+    }
+
+    _initLevel1() {
         this.platforms = [
             // ── Section 1: Tutorial & Safe Start (x: 0 ~ 650) ──
             { x: 0,    y: this.groundY, w: 620, h: 60, type: 'ground' },
@@ -130,7 +150,7 @@ export class Level {
 
         // ── Scenery / Environment Decorations ──
         this.decorations = [
-            { x: 40,   y: this.groundY - 32, type: 'sign_start' },
+            { x: 40,   y: this.groundY - 32, type: 'sign_start', label: 'LV.1' },
             { x: 250,  y: this.groundY - 24, type: 'bush' },
             { x: 450,  y: this.groundY - 36, type: 'flower' },
             { x: 880,  y: this.groundY - 28, type: 'bush' },
@@ -139,13 +159,154 @@ export class Level {
             { x: 2400, y: this.groundY - 26, type: 'flower' },
             { x: 2820, y: this.groundY - 30, type: 'bush' },
         ];
+
+        // ── Treasure Chests (Unlocked at 15 coins) ──
+        this.chests = [
+            this._makeChest('l1_c1', 1850, this.groundY, 0),
+            this._makeChest('l1_c2', 3310, this.groundY, 1),
+        ];
     }
 
-    reset() {
-        this.coins.forEach(c => c.collected = false);
-        this.hearts.forEach(h => h.collected = false);
-        this.fruits.forEach(f => f.collected = false);
-        this.particles = [];
+    _makeChest(id, x, baseY, styleIdx) {
+        return {
+            id,
+            x,
+            baseY,
+            w: CONFIG.CHEST.WIDTH,
+            h: CONFIG.CHEST.HEIGHT,
+            styleIdx: styleIdx % CONFIG.CHEST.STYLES,
+            state: 'UNOPENED', // 'UNOPENED' | 'ACQUIRED' | 'OPENING' | 'OPENED'
+            animTimer: 0,
+            treasure: null,
+            treasureFloat: 0,
+            toastTimer: 0,
+        };
+    }
+
+    _initLevel2() {
+        this.platforms = [
+            // ── Section 1: Spike Canyon Entrance (x: 0 ~ 640) ──
+            { x: 0,    y: this.groundY, w: 640, h: 60, type: 'ground' },
+            { x: 190,  y: 205, w: 105, h: 16, type: 'stone' },
+            { x: 355,  y: 160, w: 115, h: 16, type: 'wood' },
+            { x: 515,  y: 195, w: 95,  h: 16, type: 'stone' },
+
+            // ── Gap 1 (x: 640 ~ 735) with stepping stone ──
+            { x: 660,  y: 230, w: 58,  h: 18, type: 'stone' },
+
+            // ── Section 2: Twin Ledges & Sky Path (x: 735 ~ 1380) ──
+            { x: 735,  y: this.groundY, w: 645, h: 60, type: 'ground' },
+            { x: 810,  y: 205, w: 100, h: 16, type: 'wood' },
+            { x: 950,  y: 155, w: 110, h: 16, type: 'stone' },
+            { x: 1100, y: 115, w: 120, h: 16, type: 'cloud' },
+            { x: 1245, y: 170, w: 105, h: 16, type: 'wood' },
+
+            // ── Gap 2 (x: 1380 ~ 1490) ──
+            { x: 1405, y: 200, w: 62,  h: 16, type: 'stone' },
+
+            // ── Section 3: Mid Canyon Plaza & Chest 1 (x: 1490 ~ 2160) ──
+            { x: 1490, y: this.groundY, w: 670, h: 60, type: 'ground' },
+            { x: 1560, y: 195, w: 95,  h: 16, type: 'wood' },
+            { x: 1690, y: 145, w: 110, h: 16, type: 'stone' },
+            { x: 1920, y: 185, w: 105, h: 16, type: 'wood' },
+            { x: 2045, y: 145, w: 95,  h: 16, type: 'cloud' },
+
+            // ── Gap 3 (x: 2160 ~ 2300) staggered stepping stones ──
+            { x: 2180, y: 215, w: 56,  h: 18, type: 'stone' },
+            { x: 2250, y: 175, w: 56,  h: 18, type: 'stone' },
+
+            // ── Section 4: High Ridge Gauntlet (x: 2300 ~ 3030) ──
+            { x: 2300, y: this.groundY, w: 730, h: 60, type: 'ground' },
+            { x: 2380, y: 200, w: 100, h: 16, type: 'stone' },
+            { x: 2515, y: 150, w: 105, h: 16, type: 'wood' },
+            { x: 2655, y: 115, w: 115, h: 16, type: 'cloud' },
+            { x: 2800, y: 155, w: 100, h: 16, type: 'stone' },
+            { x: 2925, y: 200, w: 90,  h: 16, type: 'wood' },
+
+            // ── Gap 4 (x: 3030 ~ 3130) ──
+            { x: 3055, y: 220, w: 56,  h: 16, type: 'stone' },
+
+            // ── Section 5: Final Shrine Runway & Chest 2 (x: 3130 ~ 3600) ──
+            { x: 3130, y: this.groundY, w: 470, h: 60, type: 'ground' },
+            { x: 3180, y: 205, w: 95,  h: 16, type: 'wood' },
+        ];
+
+        // 36 Coins across Level 2 (19+ reachable before Chest 1 at x=1850)
+        this.coins = [
+            // Section 1 (9)
+            { x: 130,  y: 225, collected: false },
+            { x: 165,  y: 225, collected: false },
+            { x: 215,  y: 165, collected: false },
+            { x: 245,  y: 165, collected: false },
+            { x: 275,  y: 165, collected: false },
+            { x: 380,  y: 120, collected: false },
+            { x: 410,  y: 120, collected: false },
+            { x: 540,  y: 155, collected: false },
+            { x: 570,  y: 155, collected: false },
+
+            // Section 2 (9)
+            { x: 765,  y: 225, collected: false },
+            { x: 835,  y: 165, collected: false },
+            { x: 865,  y: 165, collected: false },
+            { x: 975,  y: 115, collected: false },
+            { x: 1005, y: 115, collected: false },
+            { x: 1125, y: 75,  collected: false },
+            { x: 1155, y: 75,  collected: false },
+            { x: 1270, y: 130, collected: false },
+            { x: 1300, y: 130, collected: false },
+
+            // Section 3 (8)
+            { x: 1525, y: 225, collected: false },
+            { x: 1585, y: 155, collected: false },
+            { x: 1615, y: 155, collected: false },
+            { x: 1715, y: 105, collected: false },
+            { x: 1745, y: 105, collected: false },
+            { x: 1945, y: 145, collected: false },
+            { x: 1975, y: 145, collected: false },
+            { x: 2075, y: 105, collected: false },
+
+            // Section 4 (7)
+            { x: 2335, y: 225, collected: false },
+            { x: 2405, y: 160, collected: false },
+            { x: 2540, y: 110, collected: false },
+            { x: 2680, y: 75,  collected: false },
+            { x: 2710, y: 75,  collected: false },
+            { x: 2825, y: 115, collected: false },
+            { x: 2950, y: 160, collected: false },
+
+            // Section 5 (3)
+            { x: 3155, y: 225, collected: false },
+            { x: 3205, y: 165, collected: false },
+            { x: 3235, y: 165, collected: false },
+        ];
+
+        this.hearts = [
+            { x: 1185, y: 80,  collected: false },
+            { x: 2740, y: 80,  collected: false },
+        ];
+
+        this.fruits = [
+            { x: 440,  y: 125, collected: false, imgIdx: 2 },
+            { x: 2105, y: 110, collected: false, imgIdx: 4 },
+        ];
+
+        this.decorations = [
+            { x: 40,   y: this.groundY - 32, type: 'sign_start', label: 'LV.2' },
+            { x: 310,  y: this.groundY - 24, type: 'bush' },
+            { x: 890,  y: this.groundY - 28, type: 'flower' },
+            { x: 1650, y: this.groundY - 30, type: 'bush' },
+            { x: 2460, y: this.groundY - 26, type: 'flower' },
+            { x: 2880, y: this.groundY - 30, type: 'bush' },
+        ];
+
+        this.chests = [
+            this._makeChest('l2_c1', 1845, this.groundY, 2),
+            this._makeChest('l2_c2', 3310, this.groundY, 3),
+        ];
+    }
+
+    reset(levelNumber = this.levelNumber) {
+        this.init(levelNumber);
     }
 
     spawnSparkles(x, y, color = '#ffd700', count = 8) {
@@ -164,7 +325,9 @@ export class Level {
         }
     }
 
-    update() {
+    update(player = null, cameraX = 0, audioMgr = null) {
+        this.didHurtPlayer = false;
+
         for (let i = this.particles.length - 1; i >= 0; i--) {
             const p = this.particles[i];
             p.x += p.vx;
@@ -173,9 +336,134 @@ export class Level {
             p.life--;
             if (p.life <= 0) this.particles.splice(i, 1);
         }
+
+        for (const c of this.chests) {
+            if (c.toastTimer > 0) c.toastTimer--;
+            if (c.state === 'OPENED') {
+                c.treasureFloat++;
+            }
+        }
+
+        if (this.levelNumber === 2 && player) {
+            this._updateSpikes(player, cameraX, audioMgr);
+        }
     }
 
-    draw(ctx, cameraX, fruitImgs, isNight) {
+    _updateSpikes(player, cameraX, audioMgr) {
+        const S = CONFIG.SPIKE;
+
+        // 1. Random spike spawning (one at a time, spaced apart)
+        if (this.spikeSpawnTimer > 0) {
+            this.spikeSpawnTimer--;
+        } else {
+            if (this.spikes.length < S.MAX_CONCURRENT) {
+                this._trySpawnRandomSpike(cameraX);
+            }
+            this.spikeSpawnTimer = S.MIN_INTERVAL + Math.floor(Math.random() * (S.MAX_INTERVAL - S.MIN_INTERVAL + 1));
+        }
+
+        // 2. Update each spike's phase & check collision
+        const pBox = player.getHitbox();
+        for (let i = this.spikes.length - 1; i >= 0; i--) {
+            const sp = this.spikes[i];
+            sp.timer--;
+
+            if (sp.phase === 'WARNING') {
+                if (sp.timer <= 0) {
+                    sp.phase = 'ACTIVE';
+                    sp.timer = sp.activeDuration;
+                    sp.emergeTick = 0;
+                }
+            } else if (sp.phase === 'ACTIVE') {
+                sp.emergeTick = (sp.emergeTick || 0) + 1;
+                if (sp.timer <= 0) {
+                    sp.phase = 'RETRACTING';
+                    sp.timer = S.RETRACT_FRAMES;
+                    continue;
+                }
+
+                // Active hitbox strictly above baseY on walkable platform
+                if (sp.emergeTick >= 3 && player.health > 0) {
+                    const spBox = {
+                        l: sp.x + 5,
+                        r: sp.x + sp.w - 5,
+                        t: sp.baseY - sp.h + 4,
+                        b: sp.baseY,
+                    };
+                    if (pBox.r > spBox.l && pBox.l < spBox.r && pBox.b > spBox.t && pBox.t < spBox.b) {
+                        if (player.starPowerTimer > 0) {
+                            // Star power protects player from spike damage
+                            if (sp.emergeTick % 12 === 0) {
+                                this.spawnSparkles(sp.x + sp.w / 2, sp.baseY - sp.h / 2, '#ffeb3b', 4);
+                            }
+                        } else if (player.takeDamage(1, audioMgr)) {
+                            this.didHurtPlayer = true;
+                            this.spawnSparkles(player.x + player.width / 2, player.y + player.height / 2, '#ff1744', 14);
+                        }
+                    }
+                }
+            } else if (sp.phase === 'RETRACTING') {
+                if (sp.timer <= 0) {
+                    this.spikes.splice(i, 1);
+                }
+            }
+        }
+    }
+
+    _trySpawnRandomSpike(cameraX) {
+        const S = CONFIG.SPIKE;
+        const viewLeft  = Math.max(220, cameraX - 40);
+        const viewRight = Math.min(this.goalX - 95, cameraX + CONFIG.GAME_WIDTH + 60);
+
+        // Filter to walkable platforms intersecting visible/nearby play window
+        const candidates = this.platforms.filter(plat =>
+            plat.w >= S.WIDTH + 16 &&
+            plat.x + plat.w >= viewLeft + S.WIDTH + 12 &&
+            plat.x <= viewRight - S.WIDTH - 12
+        );
+
+        if (candidates.length === 0) return false;
+
+        // Try up to 10 random placements on walkable surfaces
+        for (let attempt = 0; attempt < 10; attempt++) {
+            const plat = candidates[Math.floor(Math.random() * candidates.length)];
+            const minX = Math.max(plat.x + 8, viewLeft);
+            const maxX = Math.min(plat.x + plat.w - S.WIDTH - 8, viewRight - S.WIDTH);
+            if (maxX <= minX) continue;
+
+            const sx = Math.floor(minX + Math.random() * (maxX - minX));
+
+            // Do not spawn on top of chests
+            const nearChest = this.chests.some(c =>
+                sx + S.WIDTH > c.x - 28 && sx < c.x + c.w + 28 && Math.abs(plat.y - c.baseY) < 40
+            );
+            if (nearChest) continue;
+
+            // Keep reasonable horizontal spacing from existing spikes on nearby elevation
+            const tooClose = this.spikes.some(other =>
+                Math.abs(other.x - sx) < S.MIN_SPACING_X && Math.abs(other.baseY - plat.y) < 36
+            );
+            if (tooClose) continue;
+
+            const activeDuration = S.ACTIVE_MIN_FRAMES +
+                Math.floor(Math.random() * (S.ACTIVE_MAX_FRAMES - S.ACTIVE_MIN_FRAMES + 1));
+
+            this.spikes.push({
+                x: sx,
+                baseY: plat.y, // Flush on walkable platform surface!
+                w: S.WIDTH,
+                h: S.HEIGHT,
+                phase: 'WARNING',
+                timer: S.WARNING_FRAMES,
+                activeDuration,
+                emergeTick: 0,
+            });
+            return true;
+        }
+        return false;
+    }
+
+    draw(ctx, cameraX, fruitImgs, isNight, chestImgs = null, treasureImgs = null, playerCoins = 0) {
         const time = performance.now() * 0.003;
 
         // ── 1. Draw Platforms ──
@@ -262,10 +550,10 @@ export class Level {
                 ctx.fillStyle = '#5d4037';
                 ctx.fillRect(dx + 10, dy + 14, 6, 20); // post
                 ctx.fillStyle = '#8d6e63';
-                ctx.fillRect(dx, dy, 26, 16); // board
+                ctx.fillRect(dx - 2, dy, 32, 16); // board
                 ctx.fillStyle = '#fff';
                 ctx.font = 'bold 9px monospace';
-                ctx.fillText('START', dx + 2, dy + 11);
+                ctx.fillText(dec.label || 'START', dx + 2, dy + 11);
             } else if (dec.type === 'bush') {
                 ctx.fillStyle = isNight ? '#1b5e20' : '#388e3c';
                 ctx.beginPath();
@@ -377,7 +665,15 @@ export class Level {
             ctx.restore();
         }
 
-        // ── 6. Draw Goal Flag & Castle/Gate (x = goalX) ──
+        // ── 6. Draw Treasure Chests & Spawned Treasures ──
+        this._drawChests(ctx, cameraX, chestImgs, treasureImgs, playerCoins, time);
+
+        // ── 7. Draw Random Spikes (Level 2) ──
+        if (this.levelNumber === 2) {
+            this._drawSpikes(ctx, cameraX, time);
+        }
+
+        // ── 8. Draw Goal Flag & Castle/Gate (x = goalX) ──
         const gx = this.goalX - cameraX;
         const gy = this.groundY;
 
@@ -417,10 +713,185 @@ export class Level {
             ctx.fillText('★', gx + 52, gy - 162);
         }
 
-        // ── 7. Draw Sparkle Particles ──
+        // ── 9. Draw Sparkle Particles ──
         for (const p of this.particles) {
             ctx.fillStyle = p.color;
             ctx.fillRect(p.x - cameraX, p.y, p.size, p.size);
+        }
+    }
+
+    _drawChests(ctx, cameraX, chestImgs, treasureImgs, playerCoins, time) {
+        for (const c of this.chests) {
+            if (c.x + c.w < cameraX - 80 || c.x > cameraX + CONFIG.GAME_WIDTH + 80) continue;
+
+            const sx = c.x - cameraX;
+            const by = c.baseY;
+            const unlocked = playerCoins >= CONFIG.CHEST.REQUIRED_COINS;
+
+            ctx.save();
+
+            // Choose closed vs open sprite
+            const isOpenedSprite = (c.state === 'OPENED') || (c.state === 'OPENING' && c.animTimer <= Math.floor(CONFIG.CHEST.OPEN_ANIM_FRAMES / 2));
+            const dh = isOpenedSprite ? CONFIG.CHEST.OPEN_HEIGHT : c.h;
+            const dw = c.w;
+
+            // Opening shake / bounce animation
+            let shakeX = 0;
+            let bounceY = 0;
+            if (c.state === 'OPENING') {
+                const progress = 1 - (c.animTimer / CONFIG.CHEST.OPEN_ANIM_FRAMES);
+                if (progress < 0.5) {
+                    shakeX = Math.sin(progress * 40) * 3;
+                } else {
+                    bounceY = -Math.sin((progress - 0.5) * Math.PI * 2) * 8;
+                }
+            } else if (c.state === 'ACQUIRED') {
+                bounceY = Math.sin(time * 3.5) * 2.5;
+            }
+
+            // Golden aura when unlocked/acquired/opening
+            if ((c.state === 'UNOPENED' && unlocked) || c.state === 'ACQUIRED' || c.state === 'OPENING') {
+                ctx.shadowColor = '#ffd700';
+                ctx.shadowBlur  = c.state === 'ACQUIRED' ? 16 : 10;
+            }
+
+            const styleSet = chestImgs && chestImgs[c.styleIdx];
+            const sprite = isOpenedSprite ? styleSet?.open : styleSet?.closed;
+
+            if (sprite && sprite.complete && sprite.naturalWidth > 0) {
+                ctx.drawImage(sprite, sx + shakeX, by - dh + bounceY, dw, dh);
+            } else {
+                // Fallback pixel chest (never replaces real sprite once loaded)
+                ctx.fillStyle = isOpenedSprite ? '#ffca28' : '#8d6e63';
+                ctx.fillRect(sx + shakeX, by - dh + bounceY, dw, dh);
+            }
+            ctx.restore();
+
+            // Status / Hint label above chest
+            ctx.save();
+            ctx.font = 'bold 10px "Microsoft JhengHei", monospace';
+            ctx.textAlign = 'center';
+            const labelX = sx + dw / 2;
+
+            if (c.state === 'UNOPENED') {
+                if (c.toastTimer > 0) {
+                    const need = Math.max(0, CONFIG.CHEST.REQUIRED_COINS - playerCoins);
+                    ctx.fillStyle = '#ff8a80';
+                    ctx.fillText(`🔒 還差 ${need} 🪙`, labelX, by - dh - 8);
+                } else if (unlocked) {
+                    ctx.fillStyle = '#ffd700';
+                    ctx.fillText('✨ 觸碰取得寶箱', labelX, by - dh - 8 + Math.sin(time * 4) * 2);
+                } else {
+                    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+                    ctx.fillText(`🔒 ${CONFIG.CHEST.REQUIRED_COINS} 🪙 解鎖`, labelX, by - dh - 8);
+                }
+            } else if (c.state === 'ACQUIRED') {
+                ctx.fillStyle = '#69f0ae';
+                ctx.fillText('📦 請按「打開」！', labelX, by - dh - 10 + Math.sin(time * 5) * 2);
+            } else if (c.state === 'OPENED' && c.treasure) {
+                // Draw obtained treasure floating near/above opened chest
+                const floatProgress = Math.min(1, c.treasureFloat / 20);
+                const hover = Math.sin(time * 2.5) * 3;
+                const ty = by - dh - 14 - floatProgress * 18 + hover;
+                const tSize = 30;
+
+                ctx.save();
+                ctx.shadowColor = '#ffd700';
+                ctx.shadowBlur  = 12;
+                const tImg = treasureImgs && treasureImgs[c.treasure.id];
+                if (tImg && tImg.complete && tImg.naturalWidth > 0) {
+                    ctx.drawImage(tImg, labelX - tSize / 2, ty - tSize / 2, tSize, tSize);
+                } else {
+                    ctx.fillStyle = '#ffd700';
+                    ctx.beginPath();
+                    ctx.arc(labelX, ty, 10, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+
+                // Treasure name tag
+                ctx.fillStyle = 'rgba(0,0,0,0.65)';
+                const tagText = c.treasure.name;
+                const tw = ctx.measureText(tagText).width + 10;
+                ctx.fillRect(labelX - tw / 2, ty - tSize / 2 - 16, tw, 14);
+                ctx.fillStyle = '#ffd54f';
+                ctx.fillText(tagText, labelX, ty - tSize / 2 - 5);
+            }
+            ctx.restore();
+        }
+    }
+
+    _drawSpikes(ctx, cameraX, time) {
+        const S = CONFIG.SPIKE;
+        for (const sp of this.spikes) {
+            if (sp.x + sp.w < cameraX - 40 || sp.x > cameraX + CONFIG.GAME_WIDTH + 40) continue;
+
+            const sx = sp.x - cameraX;
+            const by = sp.baseY;
+
+            ctx.save();
+            if (sp.phase === 'WARNING') {
+                // Pulsing danger strip resting flat on platform surface
+                const blink = Math.floor(sp.timer / 4) % 2 === 0;
+                ctx.fillStyle = blink ? 'rgba(255, 23, 68, 0.85)' : 'rgba(255, 145, 0, 0.75)';
+                ctx.fillRect(sx, by - 4, sp.w, 4);
+
+                ctx.font = 'bold 12px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = blink ? '#ff1744' : '#ffea00';
+                ctx.fillText('⚠', sx + sp.w / 2, by - 9);
+            } else {
+                // Compute emerge/retract ratio so spikes rise cleanly from walkable surface
+                let ratio = 1.0;
+                if (sp.phase === 'ACTIVE' && sp.emergeTick < 6) {
+                    ratio = sp.emergeTick / 6;
+                } else if (sp.phase === 'RETRACTING') {
+                    ratio = Math.max(0, sp.timer / S.RETRACT_FRAMES);
+                }
+
+                const curH = Math.max(2, sp.h * ratio);
+
+                // Dark metallic baseplate flush on platform top (by)
+                ctx.fillStyle = '#37474f';
+                ctx.fillRect(sx, by - 3, sp.w, 3);
+
+                // Draw 3 crisp pixel-style triangular steel spikes
+                const toothCount = 3;
+                const toothW = sp.w / toothCount;
+                for (let i = 0; i < toothCount; i++) {
+                    const tx = sx + i * toothW;
+                    const tipX = tx + toothW / 2;
+                    const tipY = by - curH;
+
+                    // Outer dark steel silhouette
+                    ctx.fillStyle = '#263238';
+                    ctx.beginPath();
+                    ctx.moveTo(tx, by - 2);
+                    ctx.lineTo(tipX, tipY);
+                    ctx.lineTo(tx + toothW, by - 2);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Left sunlit metallic bevel
+                    ctx.fillStyle = '#b0bec5';
+                    ctx.beginPath();
+                    ctx.moveTo(tx + 2, by - 2);
+                    ctx.lineTo(tipX, tipY + 2);
+                    ctx.lineTo(tipX, by - 2);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Crimson danger tip highlight
+                    ctx.fillStyle = '#ff5252';
+                    ctx.beginPath();
+                    ctx.moveTo(tipX - 2, tipY + 5);
+                    ctx.lineTo(tipX, tipY);
+                    ctx.lineTo(tipX + 2, tipY + 5);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
         }
     }
 }

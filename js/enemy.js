@@ -113,10 +113,15 @@ export class Enemy {
 export class EnemyManager {
     constructor() {
         this.enemies = [];
-        this.init();
+        this.init(1);
     }
 
-    init() {
+    init(levelNumber = 1) {
+        if (levelNumber !== 1) {
+            // Level 2 removes all Level 1 trees, flying enemies, and fixed obstacles
+            this.enemies = [];
+            return;
+        }
         this.enemies = [
             // ── Section 1 (x: 0 ~ 620) ──
             new Enemy({
@@ -182,8 +187,8 @@ export class EnemyManager {
         ];
     }
 
-    reset() {
-        this.init();
+    reset(levelNumber = 1) {
+        this.init(levelNumber);
     }
 
     update() {

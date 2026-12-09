@@ -21,7 +21,7 @@ const CONFIG = {
         HITBOX_INSET_Y: 6,
         MAX_HEALTH:    3,
         INVINCIBLE_TIME: 90, // frames (~1.5s)
-        STAR_TIME:     480,  // frames (~8s)
+        STAR_TIME:     390,  // frames (~6.5s, reduced by 1.5s from 480)
     },
 
     LEVEL: {
@@ -30,6 +30,43 @@ const CONFIG = {
         GROUND_Y:      265, // Floor top surface Y
         GOAL_X:        3420,
     },
+
+    SPIKE: {
+        WIDTH:             36,
+        HEIGHT:            22,
+        MIN_INTERVAL:      55,
+        MAX_INTERVAL:      110,
+        WARNING_FRAMES:    38, // ~0.63s warning telegraph before emerging
+        ACTIVE_MIN_FRAMES: 150,
+        ACTIVE_MAX_FRAMES: 230,
+        RETRACT_FRAMES:    12,
+        MAX_CONCURRENT:    5,
+        MIN_SPACING_X:     105,
+    },
+
+    CHEST: {
+        REQUIRED_COINS:   15,
+        WIDTH:            46,
+        HEIGHT:           38,
+        OPEN_HEIGHT:      48,
+        OPEN_ANIM_FRAMES: 24,
+        STYLES:           6,
+    },
+
+    TREASURES: [
+        { id: 'treasure_0',  name: '銀質古鑰匙',     imgSrc: './assets/images/treasure_0.png' },
+        { id: 'treasure_1',  name: '翡翠黃金鑰匙',   imgSrc: './assets/images/treasure_1.png' },
+        { id: 'treasure_2',  name: '藍寶石權杖鑰匙', imgSrc: './assets/images/treasure_2.png' },
+        { id: 'treasure_3',  name: '紅寶石紋章鑰匙', imgSrc: './assets/images/treasure_3.png' },
+        { id: 'treasure_4',  name: '棘刺黃金鑰匙',   imgSrc: './assets/images/treasure_4.png' },
+        { id: 'treasure_5',  name: '森林藤蔓鑰匙',   imgSrc: './assets/images/treasure_5.png' },
+        { id: 'treasure_6',  name: '樂韻金飾鑰匙',   imgSrc: './assets/images/treasure_6.png' },
+        { id: 'treasure_7',  name: '碧玉戰鏟',       imgSrc: './assets/images/treasure_7.png' },
+        { id: 'treasure_8',  name: '蒼藍寶石手環',   imgSrc: './assets/images/treasure_8.png' },
+        { id: 'treasure_9',  name: '翡翠寶石項鍊',   imgSrc: './assets/images/treasure_9.png' },
+        { id: 'treasure_10', name: '黃金寶石聖杯',   imgSrc: './assets/images/treasure_10.png' },
+        { id: 'treasure_11', name: '白銀紅曜石聖杯', imgSrc: './assets/images/treasure_11.png' },
+    ],
 
     // 5 Playable Dinosaur Characters
     CHARACTERS: [

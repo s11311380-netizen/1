@@ -246,6 +246,124 @@
             background: rgba(79, 195, 247, 0.6);
             transform: scale(0.92);
         }
+
+        /* ── Level Selector in Char Select ───────────────────────── */
+        .level-select-bar {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .level-select-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #cfd8dc;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-family: 'Microsoft JhengHei', '微軟正黑體', Arial, sans-serif;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .level-select-btn:hover {
+            background: rgba(255, 255, 255, 0.16);
+        }
+        .level-select-btn.selected {
+            background: rgba(79, 195, 247, 0.28);
+            border-color: #4fc3f7;
+            color: #fff;
+            font-weight: bold;
+            box-shadow: 0 0 8px rgba(79, 195, 247, 0.4);
+        }
+
+        /* ── Floating 「打開」 Chest Button ──────────────────────── */
+        #openChestBtn {
+            display: none;
+            position: absolute;
+            top: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 130;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 20px;
+            background: linear-gradient(180deg, #ffe066 0%, #ffb300 100%);
+            color: #2c1808;
+            border: 3px solid #fff8e1;
+            box-shadow: 0 4px 0 #8d5500, 0 0 16px rgba(255, 215, 0, 0.75);
+            border-radius: 6px;
+            font-size: 15px;
+            font-weight: bold;
+            font-family: 'Microsoft JhengHei', 'Courier New', monospace;
+            cursor: pointer;
+            animation: chestBtnPulse 0.9s infinite alternate;
+            white-space: nowrap;
+        }
+        #openChestBtn:hover:not(:disabled) {
+            filter: brightness(1.08);
+            transform: translateX(-50%) scale(1.06);
+        }
+        #openChestBtn:active:not(:disabled) {
+            transform: translateX(-50%) translateY(2px);
+            box-shadow: 0 2px 0 #8d5500;
+        }
+        #openChestBtn:disabled {
+            opacity: 0.75;
+            cursor: default;
+        }
+        @keyframes chestBtnPulse {
+            from { box-shadow: 0 4px 0 #8d5500, 0 0 10px rgba(255, 215, 0, 0.55); }
+            to   { box-shadow: 0 4px 0 #8d5500, 0 0 22px rgba(255, 235, 59, 0.95); }
+        }
+
+        /* ── Pixel Treasure Summary Box (Game Over & Victory) ────── */
+        .treasure-summary-box {
+            background: rgba(20, 24, 38, 0.85);
+            border: 2px solid #ffd54f;
+            border-radius: 8px;
+            padding: 6px 14px;
+            max-width: 780px;
+            min-width: 280px;
+            text-align: center;
+            box-shadow: inset 0 0 8px rgba(255, 213, 79, 0.18);
+            font-family: 'Microsoft JhengHei', 'Courier New', monospace;
+        }
+        .treasure-summary-title {
+            font-size: 12px;
+            font-weight: bold;
+            color: #ffd54f;
+            margin-bottom: 5px;
+            letter-spacing: 0.5px;
+        }
+        .treasure-empty {
+            font-size: 12px;
+            color: #b0bec5;
+            padding: 2px 0;
+        }
+        .treasure-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: center;
+            max-height: 76px;
+            overflow-y: auto;
+        }
+        .treasure-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 213, 79, 0.45);
+            border-radius: 6px;
+            padding: 3px 8px;
+            font-size: 12px;
+            color: #fff8e1;
+        }
+        .treasure-badge img {
+            width: 22px;
+            height: 22px;
+            object-fit: contain;
+            image-rendering: pixelated;
+        }
     </style>
 </head>
 <body>
@@ -277,7 +395,11 @@
             <section id="charSelectScreen">
                 <div class="char-select-header">
                     <h2>🦕 選擇你的冒險主角</h2>
-                    <span class="hint">（點擊卡片選擇 ／ 點擊確認出發）</span>
+                    <div class="level-select-bar">
+                        <button type="button" class="level-select-btn selected" data-level="1">🌲 第一關</button>
+                        <button type="button" class="level-select-btn" data-level="2">⚠️ 第二關（尖刺）</button>
+                    </div>
+                    <span class="hint">（點擊卡片選擇 ／ 確認出發）</span>
                 </div>
 
                 <div id="charCardsContainer"></div>
@@ -286,19 +408,19 @@
                     <div class="rule-item rule-jump">
                         <span class="rule-icon">👟</span>
                         <div class="rule-text">
-                            <span class="rule-title">踩踏擊敵</span>：自上方<span class="rule-hl">跳躍踩擊</span>可消滅敵人並反彈跳！
+                            <span class="rule-title">踩踏＆閃刺</span>：第一關<span class="rule-hl">踩踏擊敵</span>；第二關無敵人，小心<span class="rule-hl">隨機尖刺</span>！
                         </div>
                     </div>
                     <div class="rule-item rule-fruit">
                         <span class="rule-icon">🍎</span>
                         <div class="rule-text">
-                            <span class="rule-title">特殊果實</span>：拾取獲得 <span class="rule-hl">⭐ 無敵星星</span>（加速 + 撞碎一切）！
+                            <span class="rule-title">特殊果實</span>：拾取獲得 <span class="rule-hl">⭐ 無敵星星</span>（短暫加速與無敵保護）！
                         </div>
                     </div>
                     <div class="rule-item rule-goal">
-                        <span class="rule-icon">🚩</span>
+                        <span class="rule-icon">🎁</span>
                         <div class="rule-text">
-                            <span class="rule-title">冒險終點</span>：向右跨越坑洞與平台，到達<span class="rule-hl">黃金旗桿</span>過關！
+                            <span class="rule-title">15金幣寶箱</span>：滿 <span class="rule-hl">15 金幣</span>可取得寶箱，按「打開」收集<span class="rule-hl">紀念寶物</span>！
                         </div>
                     </div>
                 </div>
@@ -311,6 +433,9 @@
                 <button id="musicBtn">🎵 音樂: 開</button>
                 <button id="sfxBtn">🔊 音效: 開</button>
             </div>
+
+            <!-- Floating Chest Open Action Button -->
+            <button id="openChestBtn" type="button">📦 打開</button>
 
             <!-- Canvas -->
             <canvas id="gameCanvas" width="900" height="320"></canvas>
@@ -339,8 +464,9 @@
             <section id="gameOver" style="display:none;">
                 <h2>GAME OVER</h2>
                 <p>最終得分：<span id="finalScore">00000</span></p>
+                <div id="gameOverTreasures" class="treasure-summary-box"></div>
                 <button id="restartBtn">🔄 重新挑戰</button>
-                <p style="margin-top:12px; font-size:14px;">按 SPACE 也可以重新開始</p>
+                <p class="gameover-hint">按 SPACE 也可以重新開始</p>
             </section>
 
         </main>
@@ -353,7 +479,7 @@
         </footer>
     </div>
 
-    <script type="module" src="./js/main.js?v=platformer_v1"></script>
+    <script type="module" src="./js/main.js?v=platformer_v2"></script>
     <script>
         // Touch events listener for on-screen touch buttons
         window.addEventListener('DOMContentLoaded', () => {

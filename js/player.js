@@ -21,6 +21,8 @@ export class Player {
 
         this.invincibleTimer = 0;
         this.starPowerTimer  = 0;
+        this.hurtFlashTimer  = 0;
+        this.hurtPopupTimer  = 0;
 
         this.coyoteCounter   = 0;
         this.jumpBuffer      = 0;
@@ -41,7 +43,7 @@ export class Player {
         this.charImg    = img;
     }
 
-    reset() {
+    reset(preserveProgress = false) {
         this.x               = 80;
         this.y               = CONFIG.LEVEL.GROUND_Y - this.height;
         this.vx              = 0;
@@ -50,10 +52,14 @@ export class Player {
         this.isJumping       = false;
         this.facingRight     = true;
         this.health          = CONFIG.PLAYER.MAX_HEALTH;
-        this.coins           = 0;
-        this.score           = 0;
+        if (!preserveProgress) {
+            this.coins       = 0;
+            this.score       = 0;
+        }
         this.invincibleTimer = 0;
         this.starPowerTimer  = 0;
+        this.hurtFlashTimer  = 0;
+        this.hurtPopupTimer  = 0;
         this.coyoteCounter   = 0;
         this.jumpBuffer      = 0;
         this.frameTimer      = 0;
@@ -78,6 +84,8 @@ export class Player {
         // ── Timers ──
         if (this.invincibleTimer > 0) this.invincibleTimer--;
         if (this.starPowerTimer > 0)  this.starPowerTimer--;
+        if (this.hurtFlashTimer > 0)  this.hurtFlashTimer--;
+        if (this.hurtPopupTimer > 0)  this.hurtPopupTimer--;
         if (this.jumpBuffer > 0)       this.jumpBuffer--;
 
         // Coyote Time
@@ -197,8 +205,10 @@ export class Player {
     takeDamage(amount = 1, audioMgr = null) {
         if (this.invincibleTimer > 0 || this.starPowerTimer > 0) return false;
 
-        this.health -= amount;
+        this.health = Math.max(0, this.health - amount);
         this.invincibleTimer = CONFIG.PLAYER.INVINCIBLE_TIME;
+        this.hurtFlashTimer  = 18;
+        this.hurtPopupTimer  = 42;
         this.vy = -6.5; // hurt knockback pop
         if (audioMgr) audioMgr.playHurt();
         return true;
@@ -238,19 +248,26 @@ export class Player {
         const sx = this.x - cameraX;
         const sy = this.y;
 
-        // Invincibility flicker
-        if (this.invincibleTimer > 0 && Math.floor(performance.now() / 60) % 2 === 0) {
+        // Invincibility flicker (only when not flashing red hurt)
+        if (this.invincibleTimer > 0 && this.hurtFlashTimer <= 0 && Math.floor(performance.now() / 60) % 2 === 0) {
+            this._drawHurtPopup(ctx, sx, sy);
             return;
         }
 
         ctx.save();
 
-        // Star power rainbow glow aura
+        // Star power rainbow glow aura + orbiting pixel stars (strictly tied to starPowerTimer > 0)
         if (this.starPowerTimer > 0) {
             const time = performance.now() * 0.01;
             const hue  = (time * 50) % 360;
             ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
             ctx.shadowBlur  = 16;
+        }
+
+        // Hurt red glow feedback
+        if (this.hurtFlashTimer > 0) {
+            ctx.shadowColor = '#ff1744';
+            ctx.shadowBlur  = 14;
         }
 
         // Draw character shadow on ground / platform
@@ -286,6 +303,42 @@ export class Player {
             ctx.fillRect(sx, sy, this.width, this.height);
         }
 
+        ctx.restore();
+
+        // Orbiting pixel stars synced exactly with starPowerTimer > 0
+        if (this.starPowerTimer > 0) {
+            ctx.save();
+            const t = performance.now() * 0.008;
+            const cx = sx + this.width / 2;
+            const cy = sy + this.height / 2;
+            for (let i = 0; i < 3; i++) {
+                const ang = t + i * ((Math.PI * 2) / 3);
+                const ox = cx + Math.cos(ang) * 26;
+                const oy = cy + Math.sin(ang) * 20;
+                ctx.fillStyle = i % 2 === 0 ? '#ffeb3b' : '#00e5ff';
+                ctx.font = 'bold 12px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('★', ox, oy + 4);
+            }
+            ctx.restore();
+        }
+
+        this._drawHurtPopup(ctx, sx, sy);
+    }
+
+    _drawHurtPopup(ctx, sx, sy) {
+        if (this.hurtPopupTimer <= 0) return;
+        ctx.save();
+        const progress = 1 - (this.hurtPopupTimer / 42);
+        ctx.globalAlpha = Math.max(0, 1 - progress);
+        ctx.font = 'bold 13px "Microsoft JhengHei", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ff1744';
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 3;
+        const py = sy - 6 - progress * 24;
+        ctx.strokeText('-1 ❤️', sx + this.width / 2, py);
+        ctx.fillText('-1 ❤️', sx + this.width / 2, py);
         ctx.restore();
     }
 }

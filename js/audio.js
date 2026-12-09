@@ -187,6 +187,50 @@ export class AudioManager {
         } catch (e) {}
     }
 
+    playChestAcquire() {
+        if (this.isSfxMuted) return;
+        const ctx = this._getAudioCtx();
+        if (!ctx) return;
+        try {
+            const notes = [659.25, 880]; // E5 -> A5
+            notes.forEach((freq, idx) => {
+                const now = ctx.currentTime + idx * 0.07;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.22);
+            });
+        } catch (e) {}
+    }
+
+    playChestOpen() {
+        if (this.isSfxMuted) return;
+        const ctx = this._getAudioCtx();
+        if (!ctx) return;
+        try {
+            const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51]; // Rising major arpeggio
+            notes.forEach((freq, idx) => {
+                const now = ctx.currentTime + idx * 0.08;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            });
+        } catch (e) {}
+    }
+
     playGameOver() {
         if (this.isSfxMuted) return;
         const ctx = this._getAudioCtx();
